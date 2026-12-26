@@ -23,9 +23,5 @@
 
   // Sender of the login e-mails; the domain must be verified at Resend.
   // Secrets (AUTH_SECRET, RESEND_API_KEY) are NOT stored here, but via: npx wrangler secret put <NAME>
-  "vars": { "MAIL_FROM": "Groupride <login@nickeltim.de>" },
-
-  // Branches other than main run as a preview with their own address. They deliberately get no database
-  // and no mail sender: the league does not work there, so a test cannot touch the real league data.
-  "previews": {}
+  "vars": { "MAIL_FROM": "Groupride <login@nickeltim.de>" }
 }
