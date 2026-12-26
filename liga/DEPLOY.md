@@ -59,9 +59,9 @@ Danach wie bisher: committen und pushen (Cloudflare baut automatisch), oder `npx
 Die Migration einmalig von Hand ausführen und nur bei Schema-Änderungen wiederholen; im
 automatischen Build fehlt dem Token meist das Recht für D1.
 
-**Branches testen:** Für andere Branches als `main` lädt Cloudflare nur eine Version hoch
-(`npx wrangler versions upload`), die Live-Seite bleibt unverändert. Achtung: Diese Version benutzt
-**dieselbe Datenbank** wie die Live-Seite. Dort also nicht bei der Liga anmelden oder Fahrten hochladen.
+**Branches testen:** Andere Branches als `main` baut Cloudflare mit `npx wrangler preview`. Jeder bekommt
+eine eigene Adresse, die Live-Seite bleibt unverändert. Der leere Block `previews` in `wrangler.jsonc`
+sorgt dafür, dass die Vorschau keine Datenbank hat: Die Liga geht dort nicht, alles andere schon.
 
 ## 6. Prüfen
 
