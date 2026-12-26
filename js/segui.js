@@ -11,7 +11,7 @@
 var SegUI = (function () {
     'use strict';
 
-    var state = { world: 'real', open: {} };
+    var state = { open: {} };
     var liveSeg = null, active = {}, toast = null, lastReport = null;
     var cr = { rec: null, pts: null, cum: null };
 
@@ -28,24 +28,16 @@ var SegUI = (function () {
     }
     function fmtDate(t) { return Rides.fmtDate(t); }
 
-    function setWorld(w) { state.world = (w === 'sim') ? 'sim' : 'real'; refresh(); }
-    function worldSwitch() {
-        return '<div class="worldsw"><div class="seg" role="group" aria-label="' + esc(T('Fahrten oder Simulation')) + '">' +
-            '<button data-w="real"' + (state.world === 'real' ? ' class="on"' : '') + '>' + T('Echte Fahrten') + '</button>' +
-            '<button data-w="sim"' + (state.world === 'sim' ? ' class="on"' : '') + '>' + T('Simulation') + '</button></div></div>';
-    }
-
     /* ---------------- Segments ---------------- */
     function renderSegments() {
-        Segments.use(state.world);
+        Segments.use('real');
         var segs = Segments.list();
         segs.sort(function (a, b) {
             var la = a.efforts.length ? a.efforts[a.efforts.length - 1].t : a.created;
             var lb = b.efforts.length ? b.efforts[b.efforts.length - 1].t : b.created;
             return lb - la;
         });
-        var out = [worldSwitch(), '<button class="btn" id="segNew">' + T('Segment aus einer Fahrt anlegen') + '</button>'];
-        if (state.world === 'sim') out.push('<div class="note">' + T('Simulationsfahrten zählen nicht für deine echten Bestzeiten – sie haben eigene Segmente.') + '</div>');
+        var out = ['<button class="btn line" id="segNew">' + T('Segment aus einer Fahrt anlegen') + '</button>'];
         if (!segs.length) {
             out.push('<div class="empty">' + T('Noch keine Segmente.') + '<br>' +
                      T('Anstiege werden nach jeder Fahrt automatisch erkannt und gespeichert. Eigene Abschnitte legst du mit dem Knopf oben an – auch aus importierten GPX-Dateien.') + '</div>');
@@ -81,10 +73,10 @@ var SegUI = (function () {
 
     /* ---------------- Records ---------------- */
     function renderRecords() {
-        Segments.use(state.world);
-        var st = Segments.bests(), out = [worldSwitch()], any = false;
+        Segments.use('real');
+        var st = Segments.bests(), out = [], any = false;
         var fresh = {};
-        if (lastReport && lastReport.world === state.world) lastReport.records.forEach(function (r) { fresh[r.key] = true; });
+        if (lastReport && lastReport.world === 'real') lastReport.records.forEach(function (r) { fresh[r.key] = true; });
         Segments.RECORDS.forEach(function (R) {
             var rec = st[R.key];
             if (!rec) return;
@@ -156,9 +148,9 @@ var SegUI = (function () {
     }
 
     function openEditor() {
-        Segments.use(state.world);
-        var rides = Rides.list().filter(function (r) { return r.src !== 'plan' && Segments.worldOf(r.src) === state.world && r.n >= 20; });
-        if (!rides.length) { alert(state.world === 'sim' ? T('Es gibt noch keine gespeicherte Simulationsfahrt.') : T('Es gibt noch keine gespeicherte Fahrt. Segmente werden aus einer Fahrt herausgeschnitten.')); return; }
+        Segments.use('real');
+        var rides = Rides.list().filter(function (r) { return r.src !== 'plan' && r.src !== 'sim' && r.n >= 20; });
+        if (!rides.length) { alert(T('Es gibt noch keine gespeicherte Fahrt. Segmente werden aus einer Fahrt herausgeschnitten.')); return; }
         $('seRide').innerHTML = rides.map(function (r) { return '<option value="' + r.id + '">' + esc(r.name) + ' · ' + UI.fmtDist(r.dist) + '</option>'; }).join('');
         $('segEdit').hidden = false;
         loadRide(rides[0].id);
@@ -167,7 +159,7 @@ var SegUI = (function () {
     function saveEditor() {
         var s = selection(), name = ($('seName').value || '').trim() || T('Segment');
         if (s.iB <= s.iA) { $('seMsg').textContent = T('Anfang muss vor dem Ende liegen.'); return; }
-        Segments.use(state.world);
+        Segments.use('real');
         var seg = Segments.fromSection(cr.pts, s.iA, s.iB, name, 'custom', false);
         if (seg.len < 150) { $('seMsg').textContent = T('Das Segment ist zu kurz (mindestens 150 m).'); return; }
         var found = Segments.addSegment(seg);
@@ -204,13 +196,13 @@ var SegUI = (function () {
             cls = e.isPB ? 'pb' : (e.delta > 0 ? 'behind' : 'ahead');
             html = '<b>' + esc(e.seg.name) + ' · ' + fmt(e.ms) + '</b> ' +
                    (e.best === null ? '<div class="sub2">' + T('Erste Fahrt – die Zeit ist jetzt deine Bestzeit.') + '</div>'
-                    : e.isPB ? Emo.img('🏆') + ' ' + T('neue Bestzeit ({d})', { d: fmtDelta(e.delta) }) : '<div class="sub2">' + T('{d} zur Bestzeit {t}', { d: fmtDelta(e.delta), t: fmt(e.best) }) + '</div>');
+                    : e.isPB ? T('neue Bestzeit ({d})', { d: fmtDelta(e.delta) }) : '<div class="sub2">' + T('{d} zur Bestzeit {t}', { d: fmtDelta(e.delta), t: fmt(e.best) }) + '</div>');
         } else {
             var ids = Object.keys(active);
             if (ids.length) {
                 var a = active[ids[0]];
                 cls = a.delta == null ? '' : (a.delta <= 0 ? 'ahead' : 'behind');
-                html = '<b>▲ ' + esc(a.seg.name) + '</b> ' + fmt(a.elapsed || 0) +
+                html = '<b>' + esc(a.seg.name) + '</b> ' + fmt(a.elapsed || 0) +
                        (a.best ? ' · ' + T('Bestzeit') + ' ' + fmt(a.best) : '') +
                        '<div class="sub2">' + (a.delta == null ? (a.best ? T('Vergleich ab 5 % der Strecke') : T('erste Fahrt auf diesem Segment'))
                            : (a.delta <= 0 ? T('vor der Bestzeit: {d}', { d: fmtDelta(a.delta).replace(/^[+−]/, '') }) : T('hinter der Bestzeit: {d}', { d: fmtDelta(a.delta).replace(/^[+−]/, '') }))) +
@@ -226,13 +218,11 @@ var SegUI = (function () {
     function init() {
         function pane(id) {
             $(id).addEventListener('click', function (e) {
-                var w = e.target.closest('[data-w]');
-                if (w) { setWorld(w.dataset.w); return; }
                 if (e.target.id === 'segNew') { openEditor(); return; }
                 var b = e.target.closest('[data-act]'), card = e.target.closest('.segcard');
                 if (!b || !card) return;
                 var id = card.dataset.id, act = b.dataset.act;
-                Segments.use(state.world);
+                Segments.use('real');
                 if (act === 'open') { state.open[id] = !state.open[id]; renderSegments(); }
                 else if (act === 'rename') {
                     var seg = Segments.get(id), nn = prompt(T('Neuer Name für das Segment:'), seg ? seg.name : '');
@@ -252,6 +242,6 @@ var SegUI = (function () {
         refresh();
     }
 
-    return { init: init, refresh: refresh, setWorld: setWorld, startLive: startLive, stopLive: stopLive, feed: feed,
+    return { init: init, refresh: refresh, startLive: startLive, stopLive: stopLive, feed: feed,
              setReport: function (r) { lastReport = r; refresh(); }, fmt: fmt };
 })();

@@ -1,12 +1,13 @@
-"""Checks the structure of the app: four tabs, ready state / live screen of the ride tab, the
-history with its detail card, the pickers for ghost and route, and the settings page.
+"""Taps through the whole app like a phone: first start, demo, a real ride from the meeting point to
+the page of the ride, two phones meeting each other, route and shadow, rides, profile, invitation.
 
 Needs Playwright + Chrome; serves the repository itself (no server, no league API needed):
   python3 test/layout_check.py
 
-Images end up in test/debug/layout-*.png.
+The network channel is replaced by a direct wire between the pages (WIRE), so messages are really
+encrypted, sent and received, just without a broker. Images end up in test/debug/layout-*.png.
 """
-import os, sys, http.server, threading, functools, pathlib
+import os, sys, http.server, threading, functools, pathlib, math
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -16,158 +17,177 @@ ok = []
 def check(name, cond, info=''):
     ok.append(bool(cond)); print(('OK    ' if cond else 'FAIL  '), name, '' if cond else info)
 
-h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT)); h.log_message = lambda *a, **k: None
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), h); threading.Thread(target=srv.serve_forever, daemon=True).start()
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(H, directory=str(ROOT))); threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = 'http://127.0.0.1:%d/index.html' % srv.server_address[1]
+KEY = 'nmh1dMJyXrgJ6qjxuvtrWd0cbYBrvRx1O-_gZf62tYk'
 
 VIS = "s => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0; }"
 INSIDE = "s => { const e = document.querySelector(s); const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.left >= 0 && r.right <= innerWidth + 0.5; }"
+WIRE = """() => { let on = null, up = false;
+  Net.start = o => { on = o.onMessage; up = true; o.onState('online'); }; Net.stop = () => { up = false; }; Net.online = () => up;
+  Net.publish = s => { if (up) wireOut(s); }; window.wireIn = s => { if (up) on(s); }; }"""
+RIDE = """([d, km, name, seed]) => { const p = [], R = km * 1000 / 6.6, M = 111320, t0 = Date.now() - d * 864e5, n = Math.round(km * 120);
+  for (let k = 0; k <= n; k++) { const a = k / n * 6.283, r = R * (1 + .2 * Math.sin(3 * a + seed)); p.push({ t: t0 + k * 1000, lat: 48.1 + (r * Math.cos(a) - R) / M, lon: 11.5 + r * Math.sin(a) / M * 1.49, ele: 500 + 60 * Math.sin(a * 2) }); }
+  return Rides.save({ src: 'ride', pts: p, name }).ok; }"""
+CONTRAST = """() => { const c = s => { const m = s.match(/[\\d.]+/g).map(Number); return m; }, L = m => { const f = m.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+  const bad = []; document.querySelectorAll('body *').forEach(e => { if (e.closest('svg') || ![...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) return; const r = e.getBoundingClientRect(); if (!r.width || r.top < 0 || r.bottom > innerHeight || !e.checkVisibility()) return;
+    if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== e) return; let b = e, bg = null; while (b) { const x = c(getComputedStyle(b).backgroundColor); if (x.length < 4 || x[3] > .9) { bg = x; break; } b = b.parentElement; }
+    if (!bg) return; const cs = getComputedStyle(e), a = L(c(cs.color)), z = L(bg), q = (Math.max(a, z) + .05) / (Math.min(a, z) + .05), big = parseFloat(cs.fontSize) >= 24; if (q < (big ? 3 : 4.4)) bad.push(e.textContent.trim().slice(0, 24) + ' ' + q.toFixed(1)); }); return bad; }"""
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
-    def phone(w=390, h_=844, **kw):
-        ctx = b.new_context(viewport={'width': w, 'height': h_}, device_scale_factor=2, has_touch=True, locale='de-DE', **kw)
-        pg = ctx.new_page(); errs = []
+    errs, dialogs, wire = [], [], []
+    def phone(w=390, h_=844, place=(48.1, 11.5), **kw):
+        ctx = b.new_context(viewport={'width': w, 'height': h_}, device_scale_factor=2, has_touch=True, locale='de-DE',
+                            permissions=['geolocation'], geolocation={'latitude': place[0], 'longitude': place[1]}, **kw)
+        pg = ctx.new_page()
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'favicon' not in m.text and 'ERR_' not in m.text and 'Failed to load resource' not in m.text else None)
-        return ctx, pg, errs
+        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text and 'Failed to load' not in m.text else None)
+        pg.on('dialog', lambda d: (dialogs.append(d.message), d.accept()))
+        wire.append(pg)
+        pg.expose_function('wireOut', lambda s, me=pg: out.append((me, s)))
+        return ctx, pg
+    out = []
+    def pump(ms=600):                              # deliver what was sent, to every other phone
+        for _ in range(max(1, ms // 100)):
+            wire[0].wait_for_timeout(100)
+            while out:
+                me, s = out.pop(0)
+                for q in wire:
+                    if q is not me and not q.is_closed(): q.evaluate("s => window.wireIn && wireIn(s)", s)
+    def load(pg, url=BASE): pg.goto(url); pg.wait_for_timeout(500); pg.evaluate(WIRE)
     def vis(pg, s): return pg.evaluate(VIS, s)
+    def txt(pg, s): return pg.inner_text(s)
+    def shot(pg, n): pg.wait_for_timeout(200); pg.screenshot(path=str(OUT / ('layout-%s.png' % n)))
+    def move(ctx, lat, lon): ctx.set_geolocation({'latitude': lat, 'longitude': lon})
 
-    ctx, pg, errs = phone()
-    dialogs = []
-    def on_dialog(d): dialogs.append(d.message); d.accept() if answer[0] else d.dismiss()
-    answer = [True]
-    pg.on('dialog', on_dialog)
-    pg.goto(BASE); pg.wait_for_timeout(800)
+    print('--- First start')
+    ctx, pg = phone(); load(pg)
+    check('empty app: explains itself, one main button and the demo', vis(pg, '#homeFirst') and vis(pg, '#homeFirst [data-start]') and vis(pg, '#btnDemo') and not vis(pg, '#home'))
+    check('no tab bar, no invitation screen, no connection line', pg.locator('nav').count() == 0 and not vis(pg, '#joinView') and not vis(pg, '#net'))
+    check('both buttons are in the first screen', pg.evaluate(INSIDE, '#btnDemo')); shot(pg, 'first')
 
-    print('--- Tab bar')
-    navs = pg.evaluate("[...document.querySelectorAll('nav button')].map(b => [b.dataset.v, b.innerText.trim()])")
-    check('four tabs', [n[0] for n in navs] == ['ride', 'rides', 'liga', 'more'], navs)
-    check('German labels', [n[1].lower() for n in navs] == ['ausfahrt', 'fahrten', 'liga', 'mehr'], navs)
-    check('ride tab is active at start', pg.evaluate("document.getElementById('v-ride').classList.contains('active')"))
+    print('--- Demo')
+    pg.click('#btnDemo'); pg.wait_for_timeout(1500)
+    check('live screen with demo bar', vis(pg, '#rideLive') and vis(pg, '#simbar'))
+    rows = pg.evaluate("[...document.querySelectorAll('.rrow')].map(e => [+/([\\d.]+)px/.exec(e.style.transform)[1], e.querySelector('.rname').textContent]).sort((a, b) => a[0] - b[0])")
+    check('the group as a line: five riders, you are "Du", nobody covers another', len(rows) == 5 and 'Du' in [r[1] for r in rows] and all(rows[i + 1][0] - rows[i][0] >= 45 for i in range(4)), rows)
+    check('only your dot is red', pg.evaluate("(() => { const c = s => getComputedStyle(document.querySelector(s)).backgroundColor; return c('.rrow.me .rdotl') === 'rgb(242, 38, 63)' && c('.rrow:not(.me) .rdotl') === 'rgb(11, 13, 15)'; })()"))
+    check('rolling: speed and the next climb', txt(pg, '#bigUnit') == 'km/h' and 'Nächster Anstieg' in txt(pg, '#nowL'), txt(pg, '#nowRow')); shot(pg, 'live')
+    pg.click('[data-warp="20"]')
+    pg.wait_for_function("document.querySelector('#rideLive').classList.contains('climb')", timeout=20000); pg.click('[data-warp="1"]'); pg.wait_for_timeout(1000)
+    a = int(txt(pg, '#mySpeed')); pg.wait_for_timeout(3500); z = int(txt(pg, '#mySpeed'))
+    check('climbing: red screen, the number counts down to the top', txt(pg, '#bigUnit') == 'm' and 'bis oben' in txt(pg, '#nowL') and z < a and pg.evaluate("getComputedStyle(document.querySelector('#rideLive')).backgroundColor") == 'rgb(242, 38, 63)', (a, z)); shot(pg, 'climb')
+    check('climbing: everything stays readable', not pg.evaluate(CONTRAST), pg.evaluate(CONTRAST))
+    pg.click('[data-lv="map"]'); pg.wait_for_timeout(400)
+    check('the map is one tap away and shows the riders and the route', vis(pg, '#mapSvg') and pg.locator('#mapSvg .mdot').count() >= 4 and pg.locator('#mapSvg .mplan').count() == 1 and not vis(pg, '#riderList'))
+    check('... with the large number still on it', txt(pg, '#mapSpeed') == txt(pg, '#mapSpeed') and vis(pg, '.mapcard'))
+    pg.click('#mapFit'); check('whole route and back', txt(pg, '#mapFit') == 'Zur Gruppe'); shot(pg, 'map'); pg.click('#mapFit')
+    pg.click('[data-lv="group"]')
+    pg.click('#btnHalt'); pg.wait_for_timeout(200); check('Halt: one tap, answered on screen', 'Halt' in txt(pg, '#msgBanner'))
+    pg.wait_for_timeout(2600); pg.click('#btnMsg'); check('messages: six large tiles', pg.locator('#msgGrid button').count() == 6); shot(pg, 'msg')
+    pg.click('[data-msg="help"]'); check('help needs a second tap', vis(pg, '#msgPanel') and 'Nochmal' in txt(pg, '[data-msg="help"]'))
+    pg.click('[data-msg="help"]'); check('then it says that nobody has called an ambulance', vis(pg, '#msgFull') and 'Rettungswagen' in txt(pg, '#mfText')); pg.click('[data-mf="close"]')
+    pg.evaluate("Msg.receive({ i: 'sim-dirk', n: '<b>Dirk</b>', q: 'flat', mid: 'x', t: Date.now() })")
+    check('an urgent message takes the whole screen, name as plain text', vis(pg, '#msgFull') and txt(pg, '#mfTitle') == 'Panne' and '<b>Dirk</b>' in txt(pg, '#mfText') and 'hinter dir' in txt(pg, '#mfText'), txt(pg, '#mfText')); shot(pg, 'panne')
+    pg.click('[data-mf="map"]'); check('... and leads to the map', vis(pg, '#mapSvg') and not vis(pg, '#msgFull'))
+    pg.click('#btnStop'); pg.wait_for_selector('.sumbig', timeout=30000)
+    check('after the demo: the page of the ride, ready for a real one', 'Demo' in txt(pg, '.sumwhen') and vis(pg, '[data-act="real"]')); shot(pg, 'demo-end')
+    pg.click('#sumClose'); check('nothing of the demo is stored', pg.evaluate("Rides.list().length") == 0 and vis(pg, '#homeFirst'))
 
-    print('--- Ready state')
-    check('start button is the first thing', vis(pg, '#btnStart') and pg.evaluate("document.querySelector('#rideReady').firstElementChild.id") == 'btnStart')
-    check('live screen is hidden', not vis(pg, '#rideLive') and not vis(pg, '#btnStop'))
-    for sel, what in (('#btnShare', 'share link'), ('#btnQr', 'QR'), ('#btnGhostPick', 'ghost picker'), ('#btnRoutePick', 'route picker'), ('#btnSim', 'simulation'), ('#meChip', 'profile chip')):
-        check('ready screen offers: ' + what, vis(pg, sel))
-    check('ghost / route removal buttons hidden without a choice', not vis(pg, '#btnGhostOff') and not vis(pg, '#btnRouteOff'))
-    check('ghost pace select only with a ghost', not vis(pg, '#ghostPace'))
-    check('no relay / theme / import clutter on the ride tab', not any(vis(pg, s) for s in ('#inRelay', '#btnTheme', '#btnImport', '#btnExport', '#rideList')))
-    check('link is folded away', pg.evaluate("!document.querySelector('#rideReady details').open"))
-    pg.screenshot(path=str(OUT / 'layout-ready.png'))
-    pg.click('#btnGhostPick'); pg.wait_for_timeout(200)
-    check('ghost picker opens with an empty hint', vis(pg, '#pickOverlay') and 'Noch keine Fahrt' in pg.inner_text('#pickList'))
-    pg.click('#pickClose'); check('picker closes', not vis(pg, '#pickOverlay'))
-    pg.click('#meChip'); check('profile chip leads to More', pg.evaluate("document.getElementById('v-more').classList.contains('active')") and vis(pg, '#inName'))
-    pg.click('nav button[data-v="ride"]')
+    print('--- Two phones: meeting point, ride, end')
+    # Tim opens the meeting point, Ben opens the link
+    pg.click('#homeFirst [data-go="more"]'); pg.fill('#inName', 'Tim'); pg.press('#inName', 'Tab'); pg.click('#v-more .x')
+    pg.click('[data-start]:visible'); pump()
+    check('meeting point: you are there, the others are missing', vis(pg, '#v-lobby') and 'Wer ist da' in txt(pg, '#lobbyTitle') and pg.locator('.lrow').count() == 1)
+    link = pg.evaluate("document.querySelector('#linkNote code').textContent")
+    check('link carries the key and your name behind the #', '#k=' in link and link.endswith('&n=Tim'), link)
+    ctxB, pb = phone(place=(48.1005, 11.5)); load(pb, link)
+    check('Ben sees who is waiting for him', vis(pb, '#joinView') and txt(pb, '#joinTitle') == 'Tim wartet auf dich.'); shot(pb, 'join')
+    pb.fill('#joinName', 'Ben'); pb.click('#btnJoin'); pump(1200)
+    check('one tap: Ben is at the meeting point, both see each other', 'zu zweit' in txt(pg, '#lobbyTitle') and 'Ben' in txt(pg, '#lobbyList') and 'Tim' in txt(pb, '#lobbyList'), (txt(pg, '#lobbyList'), txt(pb, '#lobbyList')))
+    check('Ben is near: ready', 'bereit' in txt(pg, '#lobbyList .lrow:nth-child(2)') and pg.locator('#lobbyMap .rmdot').count() == 2)
+    ctxC, pc = phone(place=(48.111, 11.5)); load(pc, link); pc.fill('#joinName', 'Carla'); pc.click('#btnJoin'); pump(1200)
+    check('Carla is still 1.2 km away', '1,2 km entfernt' in txt(pg, '#lobbyList') and 'zu dritt' in txt(pg, '#lobbyTitle'), txt(pg, '#lobbyList')); shot(pg, 'lobby')
+    pc.click('#v-lobby .x'); pump(); check('closing the meeting point: she disappears at once', 'Carla' not in txt(pg, '#lobbyList')); ctxC.close()
+    pb.click('#btnStart'); 
+    M = 111320.0
+    def ride(sec, v=8.0):
+        for k in range(sec):
+            ride.d += v
+            move(ctx, 48.1 + ride.d / M, 11.5); move(ctxB, 48.1 + (ride.d + 55) / M, 11.5); pump(120)
+    ride.d = 0; ride(3)
+    check('Ben starts first: the meeting point says so', 'Ben ist losgefahren' in txt(pg, '#lobbyTitle'), txt(pg, '#lobbyTitle'))
+    pg.click('#btnStart'); ride(30); pump(400)
+    r = pg.evaluate("[...document.querySelectorAll('.rrow')].map(e => e.innerText.replace(/\\n/g, ' '))")
+    check('riding: Ben is ahead of Tim, with the gap', any('Ben' in x and '+' in x for x in r) and len(r) == 2, r); shot(pg, 'real')
+    pb.click('#btnHalt'); pump(400); check('Ben\'s Halt fills Tim\'s screen', vis(pg, '#msgFull') and txt(pg, '#mfTitle') == 'Halt' and 'Ben' in txt(pg, '#mfText'))
+    pg.click('[data-mf="waiting"]'); pump(400); check('"Ich warte" goes back to Ben', 'Ich warte' in txt(pb, '#msgBanner'), txt(pb, '#msgBanner'))
+    pg.go_back(); pg.wait_for_timeout(300); check('the back button does not end the ride, it asks', vis(pg, '#endOverlay') and vis(pg, '#rideLive'))
+    pg.click('#endNo'); check('continue riding', not vis(pg, '#endOverlay') and vis(pg, '#rideLive'))
+    pg.evaluate("Rides.MIN_POINTS = 10"); pg.click('#btnStop'); pg.click('#endYes'); pg.wait_for_timeout(500)
+    check('ended: home again', not vis(pg, '#rideLive') and vis(pg, '#v-ride')); ctxB.close()
 
-    print('--- Simulation: live screen')
-    pg.click('#btnSim'); pg.wait_for_timeout(2500)
-    check('live screen replaces the ready screen', vis(pg, '#rideLive') and not vis(pg, '#rideReady'))
-    check('speed and rank on top', vis(pg, '#mySpeed') and vis(pg, '#myRank'))
-    check('switcher with four views', pg.evaluate("[...document.querySelectorAll('.switcher [data-lv]')].map(b => b.dataset.lv).join()") == 'compass,map,prof,log')
-    check('compass view is the default', vis(pg, '#compass') and vis(pg, '#riderList') and not vis(pg, '#mapSvg'))
-    check('quick messages and end button always there', vis(pg, '#quickRow') and vis(pg, '#btnStop'))
-    check('rider list shows the four others + me', pg.evaluate("document.querySelectorAll('#riderList .rrow').length") == 5)
-    check('invite buttons below the rider list', pg.evaluate("document.querySelectorAll('#riderList [data-share]').length") == 2)
-    check('simulation bar visible', vis(pg, '#simbar'))
-    check('stop button says what it stops', 'Simulation' in pg.inner_text('#btnStop'))
-    pg.screenshot(path=str(OUT / 'layout-live-compass.png'))
-    for lv, must, hide in (('map', '#mapSvg', '#compass'), ('prof', '#climbProfSvg', '#mapSvg'), ('log', '#eventList', '#climbProfSvg'), ('compass', '#compass', '#eventList')):
-        pg.click('[data-lv="%s"]' % lv); pg.wait_for_timeout(500)
-        check('view "%s" shows its content and hides the previous one' % lv, vis(pg, must) and not vis(pg, hide) and vis(pg, '#quickRow'))
-        pg.screenshot(path=str(OUT / ('layout-live-%s.png' % lv)))
-    pg.click('[data-lv="map"]'); pg.wait_for_timeout(300)
-    check('map keeps its tools', all(vis(pg, s) for s in ('#mapAll', '#mapMe', '#mapNorth', '#mapCourse', '#mapIn', '#mapOut', '#mapTilesBtn', '#mapProfBtn')))
-    pg.reload(); pg.wait_for_timeout(600)
-    check('a reload leaves the simulation (ready state)', vis(pg, '#btnStart') and not vis(pg, '#rideLive'))
-    check('the chosen view is remembered', pg.evaluate("localStorage.getItem('lpane')") == 'map')
+    print('--- With a history')
+    for a in ([1, 30, 'Morgenrunde', 1], [6, 12, 'Hausberg', 2], [40, 20, 'Seerunde', 3]): pg.evaluate(RIDE, a)
+    pg.evaluate("Rides.save({ src: 'sim', name: 'Alte Simulation', pts: Rides.unpack(Rides.get(Rides.list()[0].id)) })")
+    move(ctx, 48.1, 11.5); load(pg)
+    check('home: last ride with its line, league, all rides, one button', txt(pg, '#homeTitle') == 'Morgenrunde' and 'Gestern allein' in txt(pg, '#homeSub') and pg.locator('#homeMap .rmline.me').count() == 1 and vis(pg, '#btnNew') and vis(pg, '[data-go="liga"]'), txt(pg, '#homeSub')); shot(pg, 'home')
+    pg.click('#homeMap .mappill'); pg.wait_for_timeout(300)
+    check('street map: asks once, then all maps have it', any('openstreetmap' in d for d in dialogs) and pg.locator('#homeMap .mtiles image').count() > 0 and vis(pg, '#homeMap .mapattr') and not vis(pg, '#sumOverlay'))
+    pg.click('.home [data-go="rides"]'); pg.wait_for_timeout(300)
+    check('all rides: old simulations are not among them', pg.locator('.ride').count() == 3 and 'Simulation' not in txt(pg, '#rideList') and pg.locator('#ridesMap .rmline').count() == 3); shot(pg, 'rides')
+    pg.click('[data-sub="seg"]'); check('segments', vis(pg, '#segPane') and not vis(pg, '#rideList')); pg.click('[data-sub="rec"]'); check('records', vis(pg, '#recPane')); pg.click('[data-sub="rides"]')
+    pg.click('.ride'); pg.wait_for_selector('.sumbig', timeout=30000); pg.wait_for_timeout(200)
+    km = txt(pg, '.sumbig b'); check('page of a ride: same distance as the list', km in txt(pg, '.ride .rk'), (km, txt(pg, '.ride .rk')))
+    d0 = pg.evaluate("document.querySelector('#sumMap .rmdot').getAttribute('cx')"); pg.evaluate("(() => { const s = document.getElementById('sumPos'); s.value = 20; s.dispatchEvent(new Event('input')); })()")
+    check('the slider moves you along the map', pg.evaluate("document.querySelector('#sumMap .rmdot').getAttribute('cx')") != d0 and 'Kilometer 1' in txt(pg, '#sumKm'), txt(pg, '#sumKm'))
+    check('all actions in one place', pg.evaluate("[...document.querySelectorAll('#sumActs [data-act]')].map(b => b.dataset.act).join()") == 'share,again,replay,gpx,del'); shot(pg, 'ride')
+    pg.click('[data-act="replay"]'); pg.wait_for_timeout(600); check('replay opens', vis(pg, '#replay')); shot(pg, 'replay'); pg.click('#rpClose')
+    pg.click('[data-act="again"]'); pump(300)
+    check('ride it again: meeting point with this route', vis(pg, '#v-lobby') and 'Morgenrunde' in txt(pg, '#routeName'))
+    pg.click('#v-lobby [data-go="route"]'); check('route: free, or one of your rides', pg.locator('.rpick').count() == 4 and pg.locator('.rpick[aria-pressed="true"]').count() == 1)
+    pg.click('#btnRace'); check('race yourself: one switch, pace appears', pg.get_attribute('#btnRace', 'aria-pressed') == 'true' and vis(pg, '#ghostPace')); shot(pg, 'route')
+    la, lo = pg.evaluate("(() => { const q = Rides.get(localStorage.getItem('plan')).p[0]; return [q[1], q[2]]; })()")
+    pg.click('#v-route .btn.go'); pg.click('#btnStart')
+    for k in range(8): move(ctx, la + 0.00001 * k, lo); pg.wait_for_timeout(350)
+    check('the shadow rolls along', pg.locator('.rrow.ghost').count() == 1 and 'Schatten' in txt(pg, '#riderList'), txt(pg, '#riderList'))
+    pg.click('#btnStop'); pg.click('#endYes'); pg.wait_for_timeout(300)
+    n = len(dialogs); pg.click('#homeMap'); pg.wait_for_selector('.sumbig'); pg.click('[data-act="del"]'); pg.wait_for_timeout(200)
+    check('deleting asks first, then the next ride is on the home page', any('löschen' in d for d in dialogs[n:]) and txt(pg, '#homeTitle') == 'Hausberg')
+    pg.click('.home [data-go="rides"]'); pg.go_back(); pg.wait_for_timeout(200); check('back button closes a page', vis(pg, '#home') and not vis(pg, '#v-rides'))
 
-    print('--- Other tabs while riding')
-    pg.goto(BASE + '?sim'); pg.wait_for_timeout(1500)
-    pg.click('nav button[data-v="more"]'); pg.wait_for_timeout(200)
-    check('a dot on the ride tab shows that a ride is running', pg.evaluate("document.querySelector('nav [data-v=ride]').classList.contains('riding')"))
-    check('More: profile, display, account, data, connection, info', all(vis(pg, s) for s in ('#inName', '#swatches', '#emojiPick', '#btnTheme', '#btnLang', '#accountRoot', '#btnGpx', '#btnExport', '#netNote', '#privacyNote')))
-    check('More: the relay is folded away', pg.evaluate("!document.querySelector('#v-more details').open"))
-    pg.click('#v-more summary'); check('More: the relay opens', vis(pg, '#inRelay'))
-    pg.screenshot(path=str(OUT / 'layout-more.png'))
-    pg.click('nav button[data-v="ride"]'); pg.wait_for_timeout(300)
-    check('coming back shows the running ride', vis(pg, '#rideLive') and vis(pg, '#btnStop'))
+    print('--- Profile')
+    pg.click('#btnMe'); check('name, look, language, street map', all(vis(pg, s) for s in ('#inName', '#btnTheme', '#btnLang', '#btnTiles'))); shot(pg, 'profile')
+    check('the demo lives under help', pg.evaluate("document.querySelector('#btnSim').previousElementSibling.previousElementSibling.textContent") == 'Hilfe')
+    pg.click('summary:text-is("Daten")'); pg.click('#btnOldSims'); check('old simulations can be deleted, rides stay', pg.evaluate("Rides.list().map(r => r.src).join()") == 'ride,ride' and not vis(pg, '#btnOldSims'))
+    pg.click('#btnTiles'); check('street map can be switched off again', pg.get_attribute('#btnTiles', 'aria-pressed') == 'false')
+    for th in ('dark', 'sun'):
+        pg.click('[data-th="%s"]' % th); check('theme ' + th, pg.evaluate('document.documentElement.dataset.theme') == th and not pg.evaluate(CONTRAST), pg.evaluate(CONTRAST))
+    pg.click('summary:has-text("Gruppenlink")'); pg.click('#btnNewRoom'); pg.wait_for_timeout(1500)
+    check('a group of your own shows no invitation', not vis(pg, '#joinView') and KEY not in pg.evaluate('location.hash')); ctx.close()
 
-    print('--- End the simulation, then the history')
-    pg.click('[data-warp="20"]'); pg.wait_for_timeout(5000)
-    pg.click('#btnStop'); pg.wait_for_timeout(600)
-    check('after the end the ready state is back', vis(pg, '#btnStart') and not vis(pg, '#rideLive') and not vis(pg, '#simbar'))
-    check('the dot is gone again', not pg.evaluate("document.querySelector('nav [data-v=ride]').classList.contains('riding')"))
-    pg.click('nav button[data-v="rides"]'); pg.wait_for_timeout(300)
-    check('rides: three sub-tabs', pg.evaluate("[...document.querySelectorAll('[data-sub]')].map(b => b.dataset.sub).join()") == 'rides,seg,rec')
-    check('rides: import on top', vis(pg, '#btnImport'))
-    n = pg.evaluate("document.querySelectorAll('#rideList .ride').length")
-    check('the simulation was saved', n == 1, n)
-    check('a ride row has no crowd of buttons', pg.evaluate("document.querySelectorAll('#rideList .ride button').length") == 0)
-    pg.screenshot(path=str(OUT / 'layout-rides.png'))
-    pg.click('#rideList .ride'); pg.wait_for_timeout(200)
-    acts = pg.evaluate("[...document.querySelectorAll('#rideActs [data-act]')].map(b => b.dataset.act).join()")
-    check('detail card: all actions in one place', acts == 'sum,replay,ghost,route,gpx,del', acts)
-    pg.screenshot(path=str(OUT / 'layout-ride-detail.png'))
-    pg.click('#rideActs [data-act="ghost"]'); pg.wait_for_timeout(200)
-    check('choosing the ghost closes the card and marks the ride', not vis(pg, '#rideOverlay') and 'Ghost' in pg.inner_text('#rideList .ride'))
-    pg.click('#rideList .ride'); pg.click('#rideActs [data-act="route"]'); pg.wait_for_timeout(200)
-    chips = pg.evaluate("[...document.querySelectorAll('#rideList .rchip')].map(c => c.textContent.trim()).join()")
-    check('route + ghost chips on the row', 'Ghost' in chips and 'Route' in chips, chips)
-    pg.click('[data-sub="seg"]'); pg.wait_for_timeout(200); check('segments pane', vis(pg, '#segPane') and not vis(pg, '#rideList'))
-    pg.click('[data-sub="rec"]'); pg.wait_for_timeout(200); check('records pane', vis(pg, '#recPane'))
-    pg.click('[data-sub="rides"]')
+    print('--- Invitation, once more')
+    ctx4, pi = phone(); load(pi, BASE + '#k=' + KEY + '&n=%3Cb%3EBen%3C%2Fb%3E')
+    check('the inviter\'s name is plain text and leaves the address', '<b>Ben</b>' in txt(pi, '#joinTitle') and 'n=' not in pi.evaluate('location.hash') and KEY in pi.evaluate('location.hash'))
+    pi.fill('#joinName', 'Zoë'); pi.click('#btnJoin'); pi.reload(); pi.wait_for_timeout(500); check('a reload does not ask again', not vis(pi, '#joinView')); ctx4.close()
 
-    print('--- Ready state with ghost and route')
-    pg.click('nav button[data-v="ride"]'); pg.wait_for_timeout(200)
-    check('ghost is shown with its state and pace', vis(pg, '#btnGhostOff') and vis(pg, '#ghostPace') and 'wartet' in pg.inner_text('#ghostState'))
-    check('route is shown and removable', vis(pg, '#btnRouteOff') and 'Route' in pg.inner_text('#routeState'))
-    pg.click('#btnRouteOff'); check('route removed', not vis(pg, '#btnRouteOff'))
-    pg.click('#btnGhostPick'); pg.wait_for_timeout(200)
-    check('picker lists the saved ride', pg.evaluate("document.querySelectorAll('#pickList .pickrow').length") == 1)
-    pg.click('#pickList .pickrow'); check('picking sets the ghost again', not vis(pg, '#pickOverlay') and vis(pg, '#btnGhostOff'))
-    pg.click('#btnSim'); pg.wait_for_timeout(1500)
-    check('while riding: the ghost (same start) rides along as a grey rider', pg.evaluate("document.querySelectorAll('#riderList .tag.ghost').length") == 1 and not vis(pg, '#ghostLive'))
-    pg.click('#btnStop'); pg.wait_for_timeout(400)
-    pg.click('nav button[data-v="rides"]'); pg.click('#rideList .ride'); pg.click('#rideActs [data-act="del"]'); pg.wait_for_timeout(300)
-    check('deleting asks first', any('löschen' in m.lower() for m in dialogs))
-
-    print('--- A real ride: ending needs a confirmation')
-    geo = {'latitude': 49.0, 'longitude': 8.4}
-    ctx2, pr, errs2 = phone(permissions=['geolocation'], geolocation=geo)
-    pr.on('dialog', on_dialog)
-    pr.goto(BASE); pr.wait_for_timeout(600)
-    pr.click('#btnStart'); pr.wait_for_timeout(1500)
-    check('the live screen opens', vis(pr, '#rideLive') and vis(pr, '#btnStop'))
-    check('button says: end ride', 'Ausfahrt beenden' in pr.inner_text('#btnStop'))
-    dialogs.clear(); answer[0] = False
-    pr.click('#btnStop'); pr.wait_for_timeout(300)
-    check('cancelling the confirmation keeps the ride going', dialogs and vis(pr, '#rideLive'), dialogs)
-    answer[0] = True
-    pr.click('#btnStop'); pr.wait_for_timeout(500)
-    check('confirming ends it', not vis(pr, '#rideLive') and vis(pr, '#btnStart'))
-    ctx2.close()
-
-    print('--- Small phone (360 x 640)')
-    ctx3, ps, errs3 = phone(360, 640)
-    ps.on('dialog', on_dialog)
-    ps.goto(BASE); ps.wait_for_timeout(600)
-    check('ready screen: no sideways scrolling', ps.evaluate("document.documentElement.scrollWidth <= innerWidth"))
-    check('ready screen: start button in the first screen', ps.evaluate(INSIDE, '#btnStart'))
-    ps.click('#btnSim'); ps.wait_for_timeout(2500)
-    for lv in ('compass', 'map', 'prof', 'log'):
-        ps.click('[data-lv="%s"]' % lv); ps.wait_for_timeout(300)
-        check('live / %s: quick messages and end button inside the screen' % lv, ps.evaluate(INSIDE, '#quickRow') and ps.evaluate(INSIDE, '#btnStop'))
-    ps.click('[data-lv="compass"]'); ps.wait_for_timeout(300)
-    check('live / compass: the compass is fully visible', ps.evaluate(INSIDE, '#compass'))
-    ps.screenshot(path=str(OUT / 'layout-small-live.png'))
-    ps.click('#btnStop')
-    ctx3.close()
+    print('--- Small phone (360 x 640), dark, no location')
+    ctx3 = b.new_context(viewport={'width': 360, 'height': 640}, has_touch=True, locale='de-DE', color_scheme='dark'); ps = ctx3.new_page(); ps.on('pageerror', lambda e: errs.append(str(e))); ps.expose_function('wireOut', lambda s: None)
+    load(ps, BASE + '#k=' + KEY + '&n=Ben')
+    check('invitation: the button is in the first screen', ps.evaluate(INSIDE, '#btnJoin')); shot(ps, 'small-join')
+    check('auto follows the phone: dark', ps.evaluate('document.documentElement.dataset.theme') == 'dark')
+    ps.click('#btnJoin'); ps.wait_for_timeout(600); check('without location the meeting point still works and says so', vis(ps, '#btnStart') and 'ohne Standort' in txt(ps, '#lobbyList'), txt(ps, '#lobbyList')); shot(ps, 'small-lobby')
+    ps.click('#v-lobby .x'); check('first start: both buttons in the first screen', ps.evaluate(INSIDE, '#btnDemo')); shot(ps, 'small-first')
+    ps.click('#btnDemo'); ps.wait_for_timeout(1200)
+    for lv in ('group', 'map'):
+        ps.click('[data-lv="%s"]' % lv); ps.wait_for_timeout(300); check('live / %s: Halt, message and end inside the screen, no sideways scrolling' % lv, all(ps.evaluate(INSIDE, s) for s in ('#btnHalt', '#btnMsg', '#btnStop')) and ps.evaluate("document.documentElement.scrollWidth <= innerWidth")); shot(ps, 'small-' + lv)
+    check('dark: everything stays readable', not ps.evaluate(CONTRAST), ps.evaluate(CONTRAST)); ctx3.close()
 
     print('--- Errors')
-    check('no JavaScript errors', not (errs or errs2 or errs3), (errs + errs2 + errs3)[:3])
+    check('no JavaScript errors', not errs, errs[:4])
     b.close()
 
 print('\n%d of %d checks passed' % (sum(ok), len(ok)))

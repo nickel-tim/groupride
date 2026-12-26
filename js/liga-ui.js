@@ -19,12 +19,11 @@ var LigaUI = (function () {
         login: { step: 1, email: '', dev: '' }, msg: '', err: '', busy: false,
         form: null, shareFor: null, invite: null, devices: null
     };
-    var tachoTimer = null, lastStandingAt = 0;
+    var lastStandingAt = 0;
 
     function esc(s) { return UI.escapeHtml(String(s === null || s === undefined ? '' : s)); }
     function $(id) { return document.getElementById(id); }
     function num2(n) { return (n < 10 ? '0' : '') + n; }
-    function emo(i) { var e = UI.emojiOf(i); return e ? '<span class="lg-em">' + Emo.img(e) + '</span>' : '<span class="lg-em"></span>'; }
 
     /* ---------- Time ---------- */
     function fmtDay(ts, tz) { return new Date(ts).toLocaleDateString(I18n.locale(), { day: '2-digit', month: '2-digit', timeZone: tz }); }
@@ -51,7 +50,7 @@ var LigaUI = (function () {
 
     /* ---------- Building blocks ---------- */
     function btn(act, label, extra, cls) {
-        return '<button class="btn ' + (cls || '') + '" data-act="' + act + '"' + (extra ? ' ' + extra : '') + '>' + label + '</button>';
+        return '<button class="btn ' + (cls === 'go' ? 'go mid' : cls === 'danger' ? 'line danger' : 'line') + '" data-act="' + act + '"' + (extra ? ' ' + extra : '') + '>' + label + '</button>';
     }
     function msgBox() {
         return (st.err ? '<div class="note lg-err">' + esc(st.err) + '</div>' : '') + (st.msg ? '<div class="note lg-ok">' + esc(st.msg) + '</div>' : '');
@@ -79,7 +78,7 @@ var LigaUI = (function () {
         else if (st.page === 'form') html = renderForm();
         else html = renderHome();
         var keep = root.scrollTop;
-        root.innerHTML = html;
+        root.innerHTML = '<button class="x lg-x" data-act="close" aria-label="' + esc(T('Schließen')) + '"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + html;
         root.scrollTop = keep;
         renderAccountBox();
     }
@@ -96,7 +95,7 @@ var LigaUI = (function () {
                  T('<input type="email" id="lgEmail" autocomplete="email" inputmode="email" placeholder="du@beispiel.de" value="') + esc(l.email) + '">' +
                  btn('login-start', T('Code per E-Mail senden'), '', 'go') +
                  T('<div class="note">Die Adresse dient nur dazu, dir einen Code zu schicken und dich auf einem neuen Gerät wiederzuerkennen. ') +
-                 T('Gespeichert wird nur ein Prüfwert, nicht die Adresse. Dein Name, dein Symbol und deine Farbe kommen aus „Mehr“.</div>');
+                 T('Gespeichert wird nur ein Prüfwert, nicht die Adresse. Dein Name kommt aus deinem Profil.</div>');
         } else {
             h += T('<div class="note">Ein 6-stelliger Code wurde an <b>') + esc(l.email) + T('</b> geschickt (10 Minuten gültig).</div>') +
                  (l.dev ? T('<div class="note lg-ok">Entwicklungsmodus: Code ') + esc(l.dev) + '</div>' : '') +
@@ -133,8 +132,8 @@ var LigaUI = (function () {
     function renderAccount() {
         var a = LigaApi.account();
         if (!a) return T('<div class="note">Nicht angemeldet. Die Liga ist freiwillig – die Live-Gruppe funktioniert ohne Konto.</div>') + btn('goto-liga', T('Zur Liga …'));
-        return T('<div class="lg-card"><div class="lg-me">') + emo(a.emoji) + '<b>' + esc(a.name) + '</b></div>' +
-               T('<div class="note">Angemeldet auf diesem Gerät. Name, Symbol und Farbe änderst du oben unter „Ich“.</div>') + msgBox() +
+        return T('<div class="lg-card"><div class="lg-me">') + '<b>' + esc(a.name) + '</b></div>' +
+               T('<div class="note">Angemeldet auf diesem Gerät. Deinen Namen änderst du oben.</div>') + msgBox() +
                btn('devices', T('Geräte anzeigen')) + (st.devices ? renderDevices() : '') +
                btn('logout', T('Auf diesem Gerät abmelden')) + btn('delete-account', T('Konto und alle Daten löschen'), '', 'danger') + '</div>';
     }
@@ -173,7 +172,7 @@ var LigaUI = (function () {
         var mine = st.mine && st.mine.filter(function (r) { return r.id === sid; })[0];
         var shared = mine ? mine.shared : [];
         if (!lgs.length) return T('<div class="note">Du bist in keiner Liga.</div>');
-        return T('<div class="lg-share"><div class="note">Andere Mitglieder sehen die Strecke ohne die ersten und letzten 300 m (damit dein Zuhause nicht auftaucht) und können sie als Ghost laden.</div>') +
+        return T('<div class="lg-share"><div class="note">Andere Mitglieder sehen die Strecke ohne die ersten und letzten 300 m (damit dein Zuhause nicht auftaucht) und können gegen deine Zeit fahren.</div>') +
             lgs.map(function (l) {
                 var on = shared.indexOf(l.id) >= 0;
                 return '<div class="lg-row"><span class="lg-nm">' + esc(l.name) + '</span><button class="lg-mini ' + (on ? 'on' : '') + '" data-act="' + (on ? 'unshare' : 'share') + '" data-id="' + esc(localId) + '" data-league="' + esc(l.id) + '">' + (on ? T('zurücknehmen') : T('teilen')) + '</button></div>';
@@ -181,7 +180,7 @@ var LigaUI = (function () {
     }
 
     /* ---- League ---- */
-    var TABS = [['stand', 'Stand'], ['halle', 'Halle'], ['strecken', 'Strecken'], ['mehr', 'Verwalten']];
+    var TABS = [['stand', 'Stand'], ['halle', 'Halle'], ['strecken', 'Strecken'], ['mehr', 'Mehr']];
 
     function renderLeague() {
         var ov = st.ov, h = T('<button class="lg-back" data-act="home">‹ Ligen</button>');
@@ -191,7 +190,7 @@ var LigaUI = (function () {
              '<div class="lg-period"><button class="lg-nav" data-act="prev"' + (p.prev === null ? ' disabled' : '') + T(' aria-label="Voriger Zeitraum">‹</button>') +
              '<div><b>' + esc(periodLabel(lg, p)) + '</b><span>' + esc(periodState(p)) + '</span></div>' +
              '<button class="lg-nav" data-act="next"' + (p.next === null ? ' disabled' : '') + T(' aria-label="Nächster Zeitraum">›</button></div>');
-        h += '<div class="seg lg-tabs" role="tablist">' + TABS.map(function (t) {
+        h += '<div class="tabs lg-tabs" role="tablist">' + TABS.map(function (t) {
             return '<button data-act="tab" data-tab="' + t[0] + '" class="' + (st.tab === t[0] ? 'on' : '') + '">' + T(t[1]) + '</button>';
         }).join('') + '</div>' + msgBox();
         if (st.tab === 'stand') h += tabGoals(ov) + tabStand(ov);
@@ -203,28 +202,41 @@ var LigaUI = (function () {
 
     function rowsHtml(rows, cat, meId, limit) {
         var ranked = rows.filter(function (r) { return r.rank !== null; }), none = rows.filter(function (r) { return r.rank === null; });
+        // Bar = value against the leader; if small is better (times), against the best one
+        function val(r) { return cat === '_total' ? r.points : r.v; }
+        var c = LigaCats.get ? LigaCats.get(cat) : null, small = !!c && LigaCats.smaller(c), ref = ranked.length ? val(ranked[0]) : 0;
+        function pct(r) { var v = val(r); return !(v > 0) || !(ref > 0) ? 0 : Math.round(100 * Math.min(1, small ? ref / v : v / ref)); }
         var h = ranked.slice(0, limit || 50).map(function (r) {
-            return '<div class="lg-row' + (r.id === meId ? ' me' : '') + '"><span class="lg-rk num">' + r.rank + '</span>' + emo(r.emoji) +
-                   '<span class="lg-nm">' + esc(r.name) + '</span><span class="lg-v num">' + esc(cat === '_total' ? T('{n} P.', { n: Math.round(r.points) }) : LigaCats.format(cat, r.v)) + '</span></div>';
+            return '<div class="lg-row' + (r.id === meId ? ' me' : '') + '" style="--w:' + pct(r) + '%"><span class="lg-rk num">' + r.rank + '</span>' +
+                   '<span class="lg-nm">' + esc(r.id === meId ? T('Du') : r.name) + '</span><span class="lg-v num">' + esc(cat === '_total' ? T('{n} P.', { n: Math.round(r.points) }) : LigaCats.format(cat, r.v)) + '</span></div>';
         }).join('');
         if (!ranked.length) h = T('<div class="lg-none">Noch keine Wertung.</div>');
         else if (none.length) h += '<div class="lg-none">' + T('ohne Wertung:') + ' ' + none.map(function (r) { return esc(r.name); }).join(', ') + '</div>';
-        return h;
+        return '<div class="lg-board">' + h + '</div>';
     }
 
+    /* One category at a time: the lines below are as long as the values */
     function tabStand(ov) {
-        var meId = LigaApi.account().id, h = '', tacho = LigaSync.tacho();
-        if (ov.total) h += T('<div class="lg-card"><div class="lg-ct">Gesamtwertung</div>') + rowsHtml(ov.total, '_total', meId) +
-                           T('<div class="note">Je Kategorie gibt es Punkte: Mitglieder − Platz + 1.</div></div>');
-        var order = LigaCats.LIST.map(function (c) { return c.key; });
-        Object.keys(ov.boards).sort(function (a, b) { var ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).forEach(function (key) {
-            var pinned = tacho && tacho.league === ov.league.id && tacho.cat === key;
-            h += '<div class="lg-card"><div class="lg-ct">' + esc(catLabel(key)) +
-                 (ov.period.open ? '<button class="lg-mini ' + (pinned ? 'on' : '') + '" data-act="pin" data-cat="' + esc(key) + T('" aria-label="Im Tacho anzeigen">') + (pinned ? T('★ im Tacho') : T('☆ Tacho')) + '</button>' : '') +
-                 '</div>' + rowsHtml(ov.boards[key], key, meId, 10) + '</div>';
-        });
-        if (!Object.keys(ov.boards).length) h += T('<div class="note">Der Admin hat noch keine Kategorien gewählt.</div>');
-        return h;
+        var meId = LigaApi.account().id, tacho = LigaSync.tacho(), order = LigaCats.LIST.map(function (c) { return c.key; });
+        var keys = Object.keys(ov.boards).sort(function (a, b) { var ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+        if (ov.total) keys.unshift('_total');
+        if (!keys.length) return T('<div class="note">Der Admin hat noch keine Kategorien gewählt.</div>');
+        var key = keys.indexOf(st.cat) >= 0 ? st.cat : keys.indexOf('dist') >= 0 ? 'dist' : keys[0], rows = key === '_total' ? ov.total : ov.boards[key];
+        var pinned = tacho && tacho.pin && tacho.league === ov.league.id && tacho.cat === key;
+        return '<div class="tabs lg-cats" role="tablist">' + keys.map(function (k) { return '<button data-act="cat" data-cat="' + esc(k) + '" class="' + (k === key ? 'on' : '') + '">' + esc(catLabel(k)) + '</button>'; }).join('') + '</div>' +
+               rowsHtml(rows, key, meId, 50) + '<div class="lg-hint">' + esc(hint(rows, key, meId)) + '</div>' +
+               (key === '_total' ? T('<div class="note">Je Kategorie gibt es Punkte: Mitglieder − Platz + 1.</div>') : '') +
+               (ov.period.open ? '<button class="lg-mini" data-act="pin" data-cat="' + esc(key) + '">' + (pinned ? T('Unterwegs ausblenden') : T('Unterwegs anzeigen')) + '</button>' : '');
+    }
+    /* What is missing to the next place, in one sentence */
+    function hint(rows, cat, meId) {
+        var r = rows.filter(function (x) { return x.rank !== null; }), i = -1;
+        r.forEach(function (x, k) { if (x.id === meId) i = k; });
+        if (i < 0) return r.length ? T('Du bist hier noch nicht dabei.') : '';
+        if (i === 0) return r.length > 1 ? T('Du liegst vorn.') : '';
+        var v = function (x) { return cat === '_total' ? x.points : x.v; }, d = Math.abs(v(r[i - 1]) - v(r[i]));
+        if (!d) return T('Gleichauf mit {n}.', { n: r[i - 1].name });
+        return T('{d} fehlen dir auf {n}.', { d: cat === '_total' ? T('{n} P.', { n: Math.round(d) }) : LigaCats.format(cat, d), n: r[i - 1].name });
     }
 
     function tabGoals(ov) {
@@ -235,7 +247,7 @@ var LigaUI = (function () {
         if (any) h += T('<div class="lg-card"><div class="lg-ct">Ziele</div>');
         g.team.forEach(function (t) { h += '<div class="lg-gl">' + T('Team') + ' · ' + esc(catLabel(t.cat)) + '</div>' + bar(t.progress, t.target, t.cat); });
         g.personal.forEach(function (p) {
-            h += '<div class="lg-gl">' + emo(mem[p.id] && mem[p.id].emoji) + esc(mem[p.id] ? mem[p.id].name : '?') + (p.id === meId ? ' (' + T('du') + ')' : '') + '</div>';
+            h += '<div class="lg-gl">' + esc(mem[p.id] ? mem[p.id].name : '?') + (p.id === meId ? ' (' + T('du') + ')' : '') + '</div>';
             p.goals.forEach(function (x) { h += '<div class="lg-gsub">' + esc(catLabel(x.cat)) + '</div>' + bar(x.progress, x.target, x.cat); });
         });
         if (st.editGoals) {
@@ -257,7 +269,7 @@ var LigaUI = (function () {
         var h = '';
         if (hall.titles.length) {
             h += T('<div class="lg-card"><div class="lg-ct">Titel</div>') + hall.titles.map(function (t) {
-                return '<div class="lg-row">' + emo(t.emoji) + '<span class="lg-nm">' + esc(t.name) + '</span><span class="lg-v num">' + T('{a}× Gesamt · {b}× Kategorie', { a: t.total, b: t.cats }) + '</span></div>';
+                return '<div class="lg-row">' + '<span class="lg-nm">' + esc(t.name) + '</span><span class="lg-v num">' + T('{a}× Gesamt · {b}× Kategorie', { a: t.total, b: t.cats }) + '</span></div>';
             }).join('') + '</div>';
         }
         var lg = st.ov.league;
@@ -272,18 +284,18 @@ var LigaUI = (function () {
         return h;
     }
     function medal(e, cat) {
-        return '<div class="lg-row"><span class="lg-rk num">' + e.rank + '</span>' + emo(e.emoji) + '<span class="lg-nm">' + esc(e.name) + '</span><span class="lg-v num">' +
+        return '<div class="lg-row"><span class="lg-rk num">' + e.rank + '</span>' + '<span class="lg-nm">' + esc(e.name) + '</span><span class="lg-v num">' +
                esc(cat === '_total' ? T('{n} P.', { n: Math.round(e.points) }) : LigaCats.format(cat, e.v)) + '</span></div>';
     }
 
     function tabShared() {
         if (!st.shared) return T('<div class="note">Lade …</div>');
-        if (!st.shared.length) return T('<div class="note">Noch hat niemand eine Fahrt geteilt. Teilen geht unter „Fahrten“ → Fahrt öffnen → „In der Liga teilen“.</div>');
+        if (!st.shared.length) return T('<div class="note">Noch hat niemand eine Fahrt geteilt. Öffne dafür eine Fahrt und tippe auf „In der Liga teilen“.</div>');
         return st.shared.map(function (r) {
-            return '<div class="lg-card"><div class="lg-me">' + emo(r.emoji) + '<b>' + esc(r.name) + '</b></div>' +
+            return '<div class="lg-card"><div class="lg-me">' + '<b>' + esc(r.name) + '</b></div>' +
                    '<div class="note">' + esc(r.owner_name) + ' · ' + esc(UI.fmtDist(r.dist_m)) + ' · ' + esc(fmtDayY(r.start_ts)) + '</div>' +
-                   btn('ghost', T('Als Ghost speichern'), 'data-ride="' + esc(r.id) + '" data-owner="' + esc(r.owner_name) + '" data-name="' + esc(r.name) + '"') + '</div>';
-        }).join('') + T('<div class="note">Der Ghost liegt danach unter „Fahrten“ und lässt sich auf dem Ausfahrt-Bildschirm als Gegner wählen.</div>');
+                   btn('ghost', T('Gegen diese Zeit fahren'), 'data-ride="' + esc(r.id) + '" data-owner="' + esc(r.owner_name) + '" data-name="' + esc(r.name) + '"') + '</div>';
+        }).join('') + T('<div class="note">Danach wählst du sie am Treffpunkt unter „Strecke“ und fährst gegen ihre Zeit.</div>');
     }
 
     function tabSegs(ov) {
@@ -311,7 +323,7 @@ var LigaUI = (function () {
     function tabMore(ov) {
         var lg = ov.league, meId = LigaApi.account().id, h = '';
         h += '<div class="lg-card"><div class="lg-ct">' + T('Mitglieder ({n})', { n: ov.members.length }) + '</div>' + ov.members.map(function (m) {
-            return '<div class="lg-row">' + emo(m.emoji) + '<span class="lg-nm">' + esc(m.name) + (m.id === lg.admin ? ' · ' + T('Admin') : '') + (m.me ? ' · ' + T('du') : '') + '</span>' +
+            return '<div class="lg-row">' + '<span class="lg-nm">' + esc(m.name) + (m.id === lg.admin ? ' · ' + T('Admin') : '') + (m.me ? ' · ' + T('du') : '') + '</span>' +
                    (lg.isAdmin && !m.me ? '<button class="lg-mini" data-act="member-rm" data-id="' + esc(m.id) + T('">entfernen</button>') : '') + '</div>';
         }).join('') + '</div>';
         h += T('<div class="lg-card"><div class="lg-ct">Freunde einladen</div>');
@@ -462,13 +474,17 @@ var LigaUI = (function () {
             case 'login-start': return loginStart();
             case 'login-verify': return loginVerify();
             case 'login-back': st.login = { step: 1, email: st.login.email, dev: '' }; return render();
+            case 'close': return cfg.showView('ride');
             case 'home': st.page = 'home'; st.ov = null; st.invite_link = null; render(); return refreshHome();
             case 'open': st.page = 'league'; st.tab = 'stand'; st.editGoals = false; st.hall = st.shared = st.segs = null; st.invite_link = null; return loadLeague(d.id);
             case 'open-back': st.page = 'league'; render(); return;
             case 'prev': return loadLeague(st.league, st.ov.period.prev);
             case 'next': return loadLeague(st.league, st.ov.period.next);
             case 'tab': st.tab = d.tab; render(); return loadTab(d.tab);
-            case 'pin': LigaSync.setTacho({ league: st.league, cat: d.cat }); LigaSync.fetchStanding().then(tachoRender); setMsg(T('Wird im Tacho angezeigt. Dort wechselst du die Kategorie per Tippen.')); return render();
+            case 'cat': st.cat = d.cat; return render();
+            case 'pin': var on = LigaSync.tacho(), off = on && on.pin && on.league === st.league && on.cat === d.cat;
+                LigaSync.setTacho({ league: st.league, cat: d.cat, pin: !off }); LigaSync.fetchStanding().then(tachoRender);
+                if (!off) setMsg(T('Steht jetzt unterwegs unter der großen Zahl. Tippen wechselt die Kategorie.')); return render();
             case 'new': st.form = newForm(); st.page = 'form'; return render();
             case 'edit': st.form = formOf(st.ov.league); st.page = 'form'; return render();
             case 'form-save': return formSave();
@@ -644,7 +660,7 @@ var LigaUI = (function () {
             return LigaCodec.decode(r.track).then(function (tr) {
                 // src "plan": never counts as an own ride and is never uploaded
                 var res = Rides.save({ src: 'plan', name: T('Liga:') + ' ' + d.owner + ' – ' + d.name, pts: tr.pts });
-                setMsg(res.ok ? T('Gespeichert. Unter „Gruppe → Gespeicherte Ausfahrten“ als Ghost wählbar.') : '', res.ok ? '' : res.err);
+                setMsg(res.ok ? T('Gespeichert. Am Treffpunkt unter „Strecke“ wählbar.') : '', res.ok ? '' : res.err);
                 if (res.ok && cfg.ridesChanged) cfg.ridesChanged();
                 render();
             });
@@ -679,11 +695,10 @@ var LigaUI = (function () {
 
     /* ---------- Speedometer line ---------- */
     function tachoRender(liveOverride) {
-        var els = [$('ligaRow'), $('ligaRowReady')].filter(Boolean);
-        if (!els.length) return;
-        var t = LigaSync.tacho(), a = LigaApi.account();
+        var els = [$('ligaRow')], t = LigaSync.tacho(), a = LigaApi.account();
+        if (cfg && cfg.homeChanged) cfg.homeChanged();
         function put(html, title) { els.forEach(function (el) { el.hidden = false; el.innerHTML = html; el.title = title || ''; }); }
-        if (!t || !a) { els.forEach(function (el) { el.hidden = true; }); return; }
+        if (!t || !a || !t.pin) { els.forEach(function (el) { el.hidden = true; }); return; }
         var s = LigaSync.standing(), c = LigaCats.get(t.cat), lg = LigaSync.leagues().filter(function (l) { return l.id === t.league; })[0];
         if (!s || s.cat !== t.cat || !s.standing) { put('<span class="lg-tl">' + esc(catLabel(t.cat)) + '</span> <span class="lg-tm">' + T('lädt …') + '</span>', ''); return; }
         var sd = s.standing, live = liveOverride || (cfg.live ? cfg.live() : null), add = 0;
@@ -694,18 +709,27 @@ var LigaUI = (function () {
         var parts = [];
         if (sd.above && myV !== null) {
             var ahead = smaller ? sd.above.v < myV : sd.above.v > myV;
-            parts.push(ahead ? '<span class="lg-up">▲ ' + esc(sd.above.name) + ' +' + esc(LigaCats.format(t.cat, gap(sd.above)).replace(/ (P\.|pts)$/, '')) + '</span>' : '<span class="lg-pass">' + T('✓ {n} überholt', { n: esc(sd.above.name) }) + '</span>');
+            parts.push(ahead ? '<span class="lg-up">' + esc(sd.above.name) + ' +' + esc(LigaCats.format(t.cat, gap(sd.above)).replace(/ (P\.|pts)$/, '')) + '</span>' : '<span class="lg-pass">' + T('✓ {n} überholt', { n: esc(sd.above.name) }) + '</span>');
         }
         parts.push('<b>' + T('Du {v}', { v: esc(myV === null ? '–' : LigaCats.format(t.cat, myV)) }) + (sd.me && sd.me.rank && !add ? ' · ' + T('Platz {n}', { n: sd.me.rank }) : '') + '</b>');
-        if (sd.below && myV !== null) parts.push('<span class="lg-dn">▼ ' + esc(sd.below.name) + ' −' + esc(LigaCats.format(t.cat, gap(sd.below)).replace(/ (P\.|pts)$/, '')) + '</span>');
+        if (sd.below && myV !== null) parts.push('<span class="lg-dn">' + esc(sd.below.name) + ' −' + esc(LigaCats.format(t.cat, gap(sd.below)).replace(/ (P\.|pts)$/, '')) + '</span>');
         put('<span class="lg-tl">' + esc(catLabel(t.cat)) + '</span> ' + parts.join(' · '), lg ? lg.name : '');
+    }
+    /* The line on the home page: name of the league and your place in it */
+    function homeLine() {
+        var lgs = LigaSync.leagues();
+        if (!LigaApi.account() || !lgs.length) return { name: T('Liga'), value: LigaApi.account() ? T('noch keine') : T('mit Freunden messen') };
+        var t = LigaSync.tacho();
+        if (!t || !lgs.some(function (l) { return l.id === t.league; })) { t = { league: lgs[0].id, cat: lgs[0].cats && lgs[0].cats.indexOf('dist') >= 0 ? 'dist' : '_total' }; LigaSync.setTacho(t); LigaSync.fetchStanding().then(tachoRender); }
+        var lg = lgs.filter(function (l) { return l.id === t.league; })[0], s = LigaSync.standing(), m = s && s.league === t.league && s.standing && s.standing.me;
+        return { name: lg.name, value: m && m.rank ? T('{n}. Platz', { n: m.rank }) : '' };
     }
     function tachoCycle() {
         var t = LigaSync.tacho(); if (!t) return;
         var lg = LigaSync.leagues().filter(function (l) { return l.id === t.league; })[0]; if (!lg) return;
         var cats = lg.cats.slice(); if (lg.scoring) cats.unshift('_total');
         var i = cats.indexOf(t.cat), next = cats[(i + 1) % cats.length];
-        LigaSync.setTacho({ league: t.league, cat: next });
+        LigaSync.setTacho({ league: t.league, cat: next, pin: true });
         tachoRender();
         LigaSync.fetchStanding().then(tachoRender);
     }
@@ -737,7 +761,7 @@ var LigaUI = (function () {
             if (e.target.id === 'lgAuto') { LigaSync.setAuto(e.target.checked); if (e.target.checked) { LigaSync.backfill(); LigaSync.flush().then(refreshHome); } render(); return; }
             if (e.target.id === 'fPreset') { readForm(); render(); }
         });
-        ['ligaRow', 'ligaRowReady'].forEach(function (id) { var row = $(id); if (row) row.addEventListener('click', tachoCycle); });
+        $('ligaRow').addEventListener('click', tachoCycle);
 
         LigaApi.onChange(function () { tachoRender(); renderAccountBox(); if (isOpen()) render(); });
         LigaSync.onChange(function () { if (st.page === 'home' && isOpen()) render(); });
@@ -765,6 +789,6 @@ var LigaUI = (function () {
     /* "More" tab was opened: refresh the account box */
     function accountOpened() { renderAccountBox(); }
 
-    return { init: init, opened: opened, relang: relang, showRide: showRide, accountOpened: accountOpened, profileChanged: profileChanged, tachoTick: tachoTick, hasInvite: hasInvite,
+    return { init: init, opened: opened, relang: relang, showRide: showRide, accountOpened: accountOpened, profileChanged: profileChanged, tachoTick: tachoTick, homeLine: homeLine, hasInvite: hasInvite,
              _tachoRender: tachoRender, _st: function () { return st; } };
 })();

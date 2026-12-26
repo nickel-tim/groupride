@@ -1,70 +1,68 @@
 /* ============================================================
- * messages.js -- short messages by emoji button, without typing
+ * messages.js -- short messages by one tap, without typing
  * ============================================================
- * Nobody types on the bike. That is why there are fixed messages as large
- * buttons: a row on the speedometer (the four most important) and a panel with
- * all of them. One tap sends; at the receiver a banner appears at the top with
- * emoji and name, plus vibration (Android) and an entry in the log.
+ * Nobody types on the bike. "Halt" is always on the live screen, everything else is one tap
+ * further, on six large tiles. At the receiver an ordinary message is a note at the top; an
+ * urgent one takes the whole screen, because nobody reads a note at 35 km/h.
  *
- * On the wire there is only a CODE ("flat"), no text and no emoji:
- * sender and receiver map it themselves. That keeps the message
- * small, it cannot be abused for nonsense, and a newer app
- * with additional codes does not disturb an older one (unknown codes are
- * discarded). The message goes through the same encrypted channel as the
- * positions -- broker/relay see only random bytes.
+ * On the wire there is only a CODE ("flat"), no text: sender and receiver map it themselves.
+ * That keeps the message small, it cannot be abused for nonsense, and unknown codes are simply
+ * discarded. It goes through the same encrypted channel as the positions.
  *
- * Reliability: the channel is "send once, no confirmation" (QoS 0).
- * A lost "Stop!" would be bad, so every message is sent once more
- * after 1.5 s; a message ID makes sure it only counts once at the
- * receiver.
+ * Reliability: the channel is "send once, no confirmation" (QoS 0). A lost "Halt" would be bad,
+ * so every message is sent once more after 1.5 s; a message ID makes sure it only counts once.
  *
- * Protection against mis-operation: after sending a 2.5 s pause; "Help" needs two
- * taps in quick succession.
+ * Protection against mis-operation: 2.5 s pause after sending; "help" needs two taps.
  * ============================================================ */
 
 var Msg = (function () {
     'use strict';
 
     var CODES = {
-        stop:   { e: '🛑', t: 'Halt!',          urgent: true },
-        wait:   { e: '⏳', t: 'Bitte warten' },
-        flat:   { e: '🔧', t: 'Panne',          urgent: true },
-        danger: { e: '⚠️', t: 'Vorsicht!',      urgent: true },
-        help:   { e: '🚨', t: 'Hilfe!',         urgent: true, confirm: true },
-        slow:   { e: '🐢', t: 'Langsamer' },
-        fast:   { e: '🚀', t: 'Schneller' },
-        coffee: { e: '☕', t: 'Pause?' },
-        ok:     { e: '👍', t: 'Alles klar' }
+        stop:    { i: 'halt',   t: 'Halt',      urgent: true },
+        flat:    { i: 'flat',   t: 'Panne',     urgent: true },
+        danger:  { i: 'danger', t: 'Vorsicht',  urgent: true },
+        help:    { i: 'danger', t: 'Hilfe',     urgent: true, confirm: true },
+        wait:    { i: 'wait',   t: 'Warten' },
+        slow:    { i: 'slow',   t: 'Langsamer' },
+        coffee:  { i: 'coffee', t: 'Kaffee?' },
+        waiting: { i: 'ok',     t: 'Ich warte' },
+        fast:    { i: 'fast',   t: 'Schneller' },       // no longer offered, still understood
+        ok:      { i: 'ok',     t: 'Alles klar' }
     };
-    var ORDER = ['stop', 'wait', 'flat', 'danger', 'help', 'slow', 'fast', 'coffee', 'ok'];
-    var QUICK = ['stop', 'wait', 'flat', 'danger'];
+    var GRID = ['flat', 'danger', 'wait', 'slow', 'coffee', 'help'];
 
-    var COOLDOWN_MS = 2500, ARM_MS = 3000, MAX_AGE_MS = 90000, SHOW_MS = 8000, SHOW_URGENT_MS = 20000;
+    var COOLDOWN_MS = 2500, ARM_MS = 3000, MAX_AGE_MS = 90000, SHOW_MS = 6000, FULL_MS = 25000;
 
-    var cfg = null, seen = {}, lastFrom = {}, cooldownUntil = 0, armed = null, armTimer = null;
+    var cfg = null, seen = {}, lastFrom = {}, cooldownUntil = 0, armed = null, armTimer = null, fullTimer = null, fullFrom = null;
 
     function $(id) { return document.getElementById(id); }
     function esc(s) { return UI.escapeHtml(s); }
     function known(code) { return Object.prototype.hasOwnProperty.call(CODES, code); }
-    function label(code) { return known(code) ? CODES[code] : null; }
-    function text(code) { return known(code) ? CODES[code].e + ' ' + T(CODES[code].t) : code; }
-    // the same as HTML with the bundled image (log)
-    function html(code) { return known(code) ? Emo.img(CODES[code].e) + ' ' + esc(T(CODES[code].t)) : esc(code); }
+    function text(code) { return known(code) ? T(CODES[code].t) : code; }
 
-    /* ---------------- Banner ---------------- */
-    function banner(o) {
-        var box = $('msgBanner');
-        if (!box) return;
-        var el = document.createElement('div');
-        el.className = 'msgi' + (o.urgent ? ' urgent' : '') + (o.warn ? ' warn' : '') + (o.mine ? ' mine' : '');
-        el.setAttribute('role', 'alert');
-        el.innerHTML = '<span class="me">' + Emo.img(o.e) + '</span><span class="mt"><b>' + (o.whoHtml || esc(o.who)) + '</b>' +
-                       '<span>' + esc(o.t) + '</span></span>';
+    /* ---------------- Note at the top ---------------- */
+    function banner(who, what, ic) {
+        var box = $('msgBanner'), el = document.createElement('div');
+        el.className = 'msgi'; el.setAttribute('role', 'alert');
+        el.innerHTML = UI.icon(ic) + '<span><b>' + esc(who) + '</b><span>' + esc(what) + '</span></span>';
         function close() { if (el.parentNode) el.parentNode.removeChild(el); }
         el.addEventListener('click', close);
         box.appendChild(el);
-        while (box.children.length > 3) box.removeChild(box.firstChild);
-        setTimeout(close, o.urgent ? SHOW_URGENT_MS : SHOW_MS);
+        while (box.children.length > 2) box.removeChild(box.firstChild);
+        setTimeout(close, SHOW_MS);
+    }
+
+    /* ---------------- Whole screen ---------------- */
+    function hideFull() { $('msgFull').hidden = true; clearTimeout(fullTimer); fullFrom = null; }
+    function full(code, title, txt, acts, ms) {
+        $('mfIcon').innerHTML = UI.icon(CODES[code].i); $('mfTitle').textContent = title; $('mfText').innerHTML = txt; $('mfActs').innerHTML = acts;
+        $('msgPanel').hidden = true; $('msgFull').hidden = false;
+        clearTimeout(fullTimer); if (ms) fullTimer = setTimeout(hideFull, ms);
+    }
+    function whereText(name, id) {
+        var g = cfg.gap ? cfg.gap(id) : null;
+        return esc(name) + (g === null ? '' : Math.abs(g) < 8 ? '<br>' + T('direkt bei dir') : '<br>' + (g > 0 ? T('{d} vor dir', { d: UI.fmtDist(g) }) : T('{d} hinter dir', { d: UI.fmtDist(-g) })));
     }
 
     /* ---------------- Receiving ---------------- */
@@ -82,8 +80,12 @@ var Msg = (function () {
         if (keys.length > 200) keys.slice(0, 100).forEach(function (x) { delete seen[x]; });
 
         var c = CODES[m.q], name = (typeof m.n === 'string' && m.n) ? m.n.slice(0, 14) : T('Mitfahrer');
-        var emo = UI.emojiOf(m.j);
-        banner({ e: c.e, whoHtml: (emo ? Emo.img(emo) + ' ' : '') + esc(name), t: T(c.t), urgent: !!c.urgent });
+        if (c.urgent) {
+            fullFrom = m.i;
+            full(m.q, text(m.q), whereText(name, m.i),
+                 '<button class="btn go mid" data-mf="' + (m.q === 'danger' ? 'close' : 'waiting') + '">' + (m.q === 'danger' ? T('Verstanden') : T('Ich warte')) + '</button>' +
+                 (m.q === 'danger' ? '' : '<button class="btn line" data-mf="map">' + T('Auf der Karte zeigen') + '</button>'), FULL_MS);
+        } else banner(name, text(m.q), c.i);
         if (cfg && cfg.log) cfg.log(m.i, name, m.q, now);
         if (navigator.vibrate) { try { navigator.vibrate(c.urgent ? [200, 80, 200, 80, 200] : [90]); } catch (x) {} }
         return true;
@@ -92,63 +94,56 @@ var Msg = (function () {
     /* ---------------- Sending ---------------- */
     function newMid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
 
-    function disarm() {
-        armed = null; clearTimeout(armTimer);
-        document.querySelectorAll('[data-msg].armed').forEach(function (b) { b.classList.remove('armed'); });
-    }
+    function disarm() { if (armed === null) return; armed = null; clearTimeout(armTimer); renderButtons(); }
 
     function send(code) {
         if (!known(code)) return;
         var c = CODES[code], now = Date.now();
         if (now < cooldownUntil) return;
         if (c.confirm && armed !== code) {                       // first tap: only arm it
-            disarm(); armed = code;
-            document.querySelectorAll('[data-msg="' + code + '"]').forEach(function (b) { b.classList.add('armed'); });
+            disarm(); armed = code; renderButtons();
             armTimer = setTimeout(disarm, ARM_MS);
-            banner({ e: c.e, who: T('Nochmal tippen'), t: T('{m} an alle senden?', { m: T(c.t) }), warn: true });
             return;
         }
         disarm();
         cooldownUntil = now + COOLDOWN_MS;
         var res = cfg.send(code, newMid());                      // 'sent' | 'sim' | 'offline'
-        if (res === 'offline') {
-            banner({ e: '📵', who: T('Nicht gesendet'), t: T('Kein Netz oder Ausfahrt nicht gestartet'), warn: true });
-            return;
-        }
-        banner({ e: c.e, who: T('Du'), t: T(c.t) + (res === 'sim' ? ' (' + T('Simulation') + ')' : ' · ' + T('gesendet')), urgent: false, mine: true });
-        if (cfg.log) cfg.log(cfg.meId(), cfg.meName(), code, now);
+        $('msgPanel').hidden = true;
+        if (code === 'help') {                                   // the group knows; an ambulance does not
+            full('help', T('Hilfe'), res === 'offline' ? T('Kein Netz: Die Gruppe hat nichts bekommen.') : T('Deine Gruppe weiß Bescheid. Einen Rettungswagen rufst du selbst.'),
+                 (res === 'sim' ? '' : '<a class="btn go mid" href="tel:112">' + T('112 anrufen') + '</a>') + '<button class="btn line" data-mf="close">' + T('Schließen') + '</button>', 0);
+        } else if (res === 'offline') banner(T('Nicht gesendet'), T('Kein Netz'), 'off');
+        else banner(res === 'sim' ? T('In der Demo geht nichts raus') : T('An alle gesendet'), text(code), c.i);
+        if (res !== 'offline' && cfg.log) cfg.log(cfg.meId(), cfg.meName(), code, now);
     }
 
-    /* ---------------- Interface ---------------- */
-    function btn(code, big) {
-        var c = CODES[code];
-        return '<button data-msg="' + code + '" aria-label="' + esc(T(c.t)) + '"' + (c.urgent ? ' class="urg"' : '') + '>' +
-               '<span class="mem">' + Emo.img(c.e) + '</span>' + (big ? '<span class="mlb">' + esc(T(c.t)) + '</span>' : '') + '</button>';
-    }
-
-    /* Draw the buttons (again after a language switch) */
+    /* ---------------- Tiles ---------------- */
     function renderButtons() {
-        $('quickRow').innerHTML = QUICK.map(function (k) { return btn(k, false); }).join('') +
-            '<button id="msgMore" aria-label="' + esc(T('Alle Nachrichten')) + '"><span class="mem">' + Emo.img('💬') + '</span></button>';
-        $('msgGrid').innerHTML = ORDER.map(function (k) { return btn(k, true); }).join('');
+        $('msgGrid').innerHTML = GRID.map(function (k) {
+            var c = CODES[k], on = armed === k;
+            return '<button data-msg="' + k + '" class="' + (k === 'flat' || k === 'danger' ? 'urg' : '') + (on ? ' armed' : '') + '">' +
+                   (k === 'help' ? '<span class="sos">SOS</span>' : UI.icon(c.i)) + '<span>' + esc(on ? T('Nochmal tippen') : k === 'help' ? T('Hilfe!') : T(c.t)) + '</span></button>';
+        }).join('');
     }
 
+    /* c: { send, meId, meName, log, gap(id) -> metres ahead (+) or behind (-) of you, showMap() } */
     function init(c) {
         cfg = c;
         renderButtons();
-
-        document.addEventListener('click', function (e) {
-            var b = e.target.closest && e.target.closest('[data-msg]');
-            if (!b) return;
-            send(b.dataset.msg);
-            if (b.closest('#msgPanel') && !CODES[b.dataset.msg].confirm) $('msgPanel').hidden = true;   // panel closes after sending
-            else if (b.closest('#msgPanel') && armed === null) $('msgPanel').hidden = true;
-        });
-        $('quickRow').addEventListener('click', function (e) { if (e.target.closest && e.target.closest('#msgMore')) $('msgPanel').hidden = false; });
+        document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-msg]'); if (b) send(b.dataset.msg); });
+        $('btnMsg').addEventListener('click', function () { $('msgPanel').hidden = false; });
         $('msgClose').addEventListener('click', function () { $('msgPanel').hidden = true; disarm(); });
-        $('msgPanel').addEventListener('click', function (e) { if (e.target === this) { this.hidden = true; disarm(); } });
+        $('mfActs').addEventListener('click', function (e) {
+            var b = e.target.closest('[data-mf]'); if (!b) return;
+            hideFull();
+            if (b.dataset.mf === 'waiting') { cooldownUntil = 0; send('waiting'); }
+            if (b.dataset.mf === 'map' && cfg.showMap) cfg.showMap();
+        });
     }
 
-    return { init: init, render: renderButtons, send: send, receive: receive, label: label, text: text, html: html, CODES: CODES,
+    /* Take away what is still on screen (the ride is over) */
+    function clear() { $('msgBanner').innerHTML = ''; hideFull(); $('msgPanel').hidden = true; }
+
+    return { clear: clear, init: init, render: renderButtons, send: send, receive: receive, text: text, CODES: CODES,
              _reset: function () { seen = {}; lastFrom = {}; cooldownUntil = 0; disarm(); } };
 })();

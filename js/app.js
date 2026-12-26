@@ -23,34 +23,29 @@
     var route = new Route();
     var an    = new Analytics(route);
 
-    var me = { id: null, name: null, colorIdx: 0, emoji: null };     // emoji: number from UI.EMOJIS or null
+    var me = { id: null, name: null };
     var secret = null, key = null, topic = null;
     var running = false;
     var lastSend = 0;
     var myFix = null;         // last own position
-    var myTrack = [];         // for the GPX export
+    var myTrack = [];         // own track of this ride
     var coffeeStamps = [];    // times of own coffee messages in this ride (league category)
-    var seenEvents = 0, seenClimbs = 0;
     var relayUrl = null;
-    // Map view: "All" fits the section to the group, "Me" keeps
-    // you in the centre; "Heading" rotates the map so that your direction of travel is up.
-    var liveMap = null;                               // map (MapCtl), built on load
-    var lastMap = null;                               // last state for the drawing loop
+    var liveMap = null;       // map (MapCtl), built on load
+    var lastMap = null;       // last state for the drawing loop
 
-    // Planned route (overlay): a saved ride/GPX track as a line on the map
+    // Planned route: a saved ride/GPX track as a line on the map
     //   { id, name, route (Route), overlay {name,len,pts,route}, climbs, gain }
     var plan = null;
-    var profMode = null;                              // 'all' | 'ahead' (null = automatic)
-    var planHint = {};                                // last position per rider on the route
+    var planHint = {};        // last position per rider on the route
 
-    // Simulation: own state, it replaces GPS and network completely
-    var sim = null, simTimer = null, simWarp = 1, simHeading = null, simSaved = false;
+    // Demo: own state, it replaces GPS and network completely. Nothing of it is stored.
+    var sim = null, simTimer = null, simWarp = 1, simHeading = null, simKept = null;
 
-    // Ghost: a saved ride as a virtual fellow rider (see ghost.js)
+    // Ghost: the time of the chosen route as a virtual fellow rider (see ghost.js)
     //   state: 'armed' waits for the start, 'running' rides, afterwards it drops away
     var ghost = null;
     var GHOST_START_M = 40;       // you have to be this close to the ghost start for it to set off
-    var GHOST_COLOR = '#9aa7ad';  // mid grey: readable on dark and light backgrounds
 
     function $(id) { return document.getElementById(id); }
     function isLive() { return running || !!sim; }
@@ -62,19 +57,11 @@
         me.id = store('rid');
         if (!me.id) { me.id = Math.random().toString(36).slice(2, 10); store('rid', me.id); }
         me.name = store('rname') || T('Fahrer {id}', { id: me.id.slice(0, 3) });
-        me.colorIdx = parseInt(store('rcol') || '0', 10) % UI.COLORS.length;
-        var em = store('remoji');
-        me.emoji = (em === null || em === '') ? null : UI.validEmoji(parseInt(em, 10));
         $('inName').value = me.name;
     }
-
-    function myColor() { return UI.COLORS[me.colorIdx]; }
-
-    /* "Riding as ..." on the ready screen: opens the profile under "More" */
-    function syncMeChip() {
-        var e = UI.emojiOf(me.emoji);
-        $('meChip').innerHTML = (e ? Emo.img(e) : '<span class="rdot" style="display:inline-block;background:' + myColor() + '"></span>') +
-                                '<span>' + T('Du fährst als') + ' <b>' + UI.escapeHtml(me.name) + '</b> ›</span>';
+    function syncMe() {
+        $('meTitle').textContent = me.name;
+        $('btnMe').textContent = me.name.trim().charAt(0).toUpperCase() || '?';
     }
 
     /* ---------------- Room from the URL fragment ----------------
@@ -83,6 +70,7 @@
     async function initRoom() {
         var frag = new URLSearchParams(location.hash.replace(/^#/, ''));
         secret = frag.get('k');
+        var inviter = (frag.get('n') || '').trim().slice(0, 14), invited = !!secret && secret.length >= 20;
         if (!secret || secret.length < 20) {
             secret = Crypt.newSecret();
             frag.set('k', secret);
@@ -93,10 +81,62 @@
         relayUrl = q.get('relay') || store('relay') || null;
         if (relayUrl) $('inRelay').value = relayUrl;
 
-        topic = 'groupride/v1/' + (await Crypt.roomId(secret));
+        if (frag.has('n')) {                     // the inviter's name has done its job; it must not end up in your own link
+            frag.delete('n');
+            history.replaceState(null, '', location.pathname + location.search + '#' + frag.toString());
+        }
+
+        var room = await Crypt.roomId(secret);
+        topic = 'groupride/v1/' + room;
         key   = await Crypt.aesKey(secret);
         renderLinkNote();
         renderNetNote();
+        // Opened somebody's invitation? Then say who is waiting; one tap leads to the meeting point.
+        var own = knownRoom(room) && inviter === store('rname');
+        if (invited && !own && (inviter || (!knownRoom(room) && !store('rname'))) && !LigaUI.hasInvite()) showJoin(inviter, room);
+        else rememberRoom(room);
+    }
+
+    /* Groups this phone has been in before (only their hashed IDs, never the key) */
+    function rooms() { try { return JSON.parse(store('rooms') || '[]'); } catch (e) { return []; } }
+    function knownRoom(id) { return rooms().indexOf(id) >= 0; }
+    function rememberRoom(id) {
+        if (knownRoom(id)) return;
+        store('rooms', JSON.stringify([id].concat(rooms()).slice(0, 40)));
+    }
+
+    /* ---------------- Invitation ---------------- */
+    var joinRoom = null, joinFrom = '';
+    function drawJoin() {
+        var n = $('joinName').value.trim().slice(0, 14) || T('Du'), H = Math.max(150, $('joinArt').clientHeight), y = H - 90, up = joinFrom ? y - 78 : 0;
+        $('joinArt').innerHTML = '<svg aria-hidden="true"><path class="dline" d="M36 0V' + (y - 12) + '"/><path class="dline" stroke-dasharray="3 9" d="M36 ' + (y + 22) + 'V' + H + '"/>' +
+            (up > 20 ? '<circle class="ddot" cx="36" cy="' + up + '" r="11"/><text x="74" y="' + (up + 9) + '">' + UI.escapeHtml(joinFrom) + '</text>' : '') +
+            '<circle class="dme" cx="36" cy="' + y + '" r="18"/><text class="me" x="74" y="' + (y + 10) + '">' + UI.escapeHtml(n) + '</text></svg>';
+    }
+    function joinTexts() { $('joinTitle').textContent = joinFrom ? T('{name} wartet auf dich.', { name: joinFrom }) : T('Du bist eingeladen.'); }
+    function showJoin(inviter, room) {
+        joinRoom = room; joinFrom = inviter;
+        $('joinName').value = store('rname') || '';
+        joinTexts();
+        $('joinView').hidden = false;
+        drawJoin();
+    }
+    function doJoin() {
+        var n = $('joinName').value.trim().slice(0, 14);
+        if (n) setName(n);
+        if (joinRoom) rememberRoom(joinRoom);
+        $('joinView').hidden = true;
+        showView('lobby');
+    }
+
+    function setName(n) {
+        me.name = n || me.name;
+        $('inName').value = me.name;
+        store('rname', me.name);
+        if (an.riders[me.id]) an.riders[me.id].name = me.name;
+        syncMe(); renderLinkNote();
+        sendMine();
+        LigaUI.profileChanged();
     }
 
     /* The relay MUST be in the shared link: whoever ends up on the public
@@ -108,7 +148,9 @@
         q.delete('sim');
         q.delete('lang');                  // the language is each person's own choice, not part of the link
         var qs = q.toString();
-        return location.origin + location.pathname + (qs ? '?' + qs : '') + location.hash;
+        // Your name travels along so that the other side sees who invites. Behind the #, so no server gets it.
+        var n = store('rname');
+        return location.origin + location.pathname + (qs ? '?' + qs : '') + '#k=' + secret + (n ? '&n=' + encodeURIComponent(n) : '');
     }
 
     function renderLinkNote() {
@@ -122,7 +164,7 @@
         $('netNote').innerHTML = m === 'relay'
             ? T('Eigener Relay:') + ' <code>' + UI.escapeHtml(relayUrl) + '</code>'
             : T('Öffentlicher MQTT-Broker. Kein Konto nötig, aber auch keine Verfügbarkeitsgarantie. Fällt einer aus, wird automatisch der nächste probiert.');
-        $('privacyNote').innerHTML = T('<b>Zur Vertraulichkeit:</b> Positionen verlassen das Handy nur AES-GCM-verschlüsselt. Der Schlüssel steht hinter dem <code>#</code> der Adresse und wird von Browsern nie an einen Server gesendet – der Broker sieht ausschließlich Zufallsbytes. Wer den Link weitergibt, gibt allerdings auch den Schlüssel weiter.<br><br><b>Straßenkarte:</b> Nur wenn du sie unter „Karte“ einschaltest, lädt dein Handy Kartenbilder von tile.openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.');
+        $('privacyNote').innerHTML = T('<b>Wer sieht dich?</b> Nur deine Gruppe, und nur vom Treffpunkt bis zum Ende der Fahrt. Positionen verlassen das Handy nur verschlüsselt (AES-GCM). Der Schlüssel steht hinter dem <code>#</code> des Gruppenlinks und geht nie an einen Server. Wer den Link hat, ist allerdings auch dabei.<br><br><b>Straßenkarte:</b> Nur wenn du sie einschaltest, lädt dein Handy Kartenbilder von openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.');
     }
 
     /* ---------------- Network ---------------- */
@@ -130,17 +172,22 @@
     var lastNet = null;
     function netStatus(state, key, vars) { lastNet = { s: state, k: key, v: vars }; UI.renderNet(state, T(key, vars)); }
 
+    /* The channel opens at the meeting point and stays open into the ride */
+    var netOn = false;
+    function stopNet() { netOn = false; Net.stop(); }
     function startNet() {
+        if (netOn || !key) return;
+        netOn = true;
         Net.start({
             topic: topic,
             relayUrl: relayUrl,
             onMessage: onWire,
             onState: function (s, detail) {
-                if (s === 'online')      netStatus('online', 'verbunden');
+                if (s === 'online')      { netStatus('online', 'verbunden'); }
                 else if (s === 'loading')  netStatus('wait', 'lade Netzwerkteil …');
                 else if (s === 'connecting')netStatus('wait', 'verbinde …');
                 else if (s === 'retry')    netStatus('wait', 'nächster Broker …');
-                else if (s === 'error')  { lastNet = null; UI.renderNet('off', UI.escapeHtml(detail || T('Fehler'))); }
+                else if (s === 'error')  { lastNet = null; UI.renderNet('err', detail || T('Fehler')); }
             }
         });
     }
@@ -150,11 +197,11 @@
         // null = foreign group or corrupted. Discard, do not report.
         if (!m || !m.i || m.i === me.id) return;
         if (m.q) { Msg.receive(m); return; }                      // short message instead of a position
+        if (!running) { Lobby.receive(m); return; }               // meeting point: who is here, who is already riding
         if (typeof m.la !== 'number' || typeof m.lo !== 'number') return;
 
-        var emo = UI.validEmoji(m.j);                        // unknown/invalid number = no symbol
-        Recorder.add(m.i, typeof m.n === 'string' ? m.n.slice(0, 14) : null, UI.COLORS[(m.c | 0) % UI.COLORS.length],
-                     (typeof m.t === 'number') ? m.t : Date.now(), m.la, m.lo, (typeof m.e === 'number') ? m.e : null, emo);
+        Recorder.add(m.i, typeof m.n === 'string' ? m.n.slice(0, 14) : null, null,
+                     (typeof m.t === 'number') ? m.t : Date.now(), m.la, m.lo, (typeof m.e === 'number') ? m.e : null);
         an.ingest(m.i, {
             lat: m.la, lon: m.lo,
             ele: (typeof m.e === 'number') ? m.e : null,
@@ -162,9 +209,7 @@
             heading: (typeof m.h === 'number') ? m.h : null,
             acc: (typeof m.a === 'number') ? m.a : null,
             t: (typeof m.t === 'number') ? m.t : Date.now(),
-            name: typeof m.n === 'string' ? m.n.slice(0, 14) : null,
-            color: UI.COLORS[(m.c | 0) % UI.COLORS.length],
-            emoji: emo
+            name: typeof m.n === 'string' ? m.n.slice(0, 14) : null
         });
     }
 
@@ -172,21 +217,20 @@
        confirmation" -- a lost "Stop!" would be bad, so once more after 1.5 s;
        the message ID makes sure it only counts once at the receiver. */
     function sendMsgWire(code, mid) {
-        if (sim) return 'sim';                                     // in the simulation nothing goes out
+        if (sim) return 'sim';                                     // in the demo nothing goes out
         if (!key || !running || !Net.online()) return 'offline';
-        var payload = { i: me.id, n: me.name, c: me.colorIdx, t: Date.now(), q: code, mid: mid };
-        if (me.emoji !== null) payload.j = me.emoji;
+        var payload = { i: me.id, n: me.name, t: Date.now(), q: code, mid: mid };
         Crypt.seal(key, payload).then(Net.publish);
         setTimeout(function () { Crypt.seal(key, payload).then(Net.publish); }, 1500);
         return 'sent';
     }
 
     function sendMine() {
-        if (!myFix || !key) return;
+        if (!running || !myFix || !key) return;
         var c = myFix.coords;
         var h = Sensors.heading();
         var pkt = {
-            i: me.id, n: me.name, c: me.colorIdx,
+            i: me.id, n: me.name,
             la: +c.latitude.toFixed(6), lo: +c.longitude.toFixed(6),
             e: (c.altitude !== null && !isNaN(c.altitude)) ? Math.round(c.altitude) : null,
             v: Math.round((c.speed || 0) * 100) / 100,
@@ -194,219 +238,129 @@
             a: c.accuracy !== null ? Math.round(c.accuracy) : null,
             t: myFix.timestamp || Date.now()
         };
-        if (me.emoji !== null) pkt.j = me.emoji;             // only the number; without a symbol the report stays as before
         Crypt.seal(key, pkt).then(Net.publish);
     }
 
     /* ---------------- GPS ---------------- */
+    var gpsBad = false;
     function onFix(pos) {
         myFix = pos;
-        var c = pos.coords;
-        var h = Sensors.heading();
+        if (gpsBad) { gpsBad = false; if (lastNet) UI.renderNet(lastNet.s, T(lastNet.k, lastNet.v)); }      // the signal is back: take the warning away
+        if (!running) { Lobby.setNote(''); return; }          // meeting point: only the place counts
+        var c = pos.coords, ele = (c.altitude !== null && !isNaN(c.altitude)) ? c.altitude : null, t = pos.timestamp || Date.now();
 
         an.ingest(me.id, {
-            lat: c.latitude, lon: c.longitude,
-            ele: (c.altitude !== null && !isNaN(c.altitude)) ? c.altitude : null,
+            lat: c.latitude, lon: c.longitude, ele: ele,
             speed: (c.speed !== null && !isNaN(c.speed) && c.speed > 0) ? c.speed : 0,
-            heading: h.deg, acc: c.accuracy,
-            t: pos.timestamp || Date.now(),
-            name: me.name, color: myColor(), emoji: me.emoji
+            heading: Sensors.heading().deg, acc: c.accuracy, t: t, name: me.name
         });
         an.riders[me.id].self = true;
 
-        SegUI.feed({ lat: c.latitude, lon: c.longitude, t: pos.timestamp || Date.now() });
-        Recorder.add(me.id, me.name, myColor(), pos.timestamp || Date.now(), c.latitude, c.longitude,
-                     (c.altitude !== null && !isNaN(c.altitude)) ? c.altitude : null, me.emoji);
+        SegUI.feed({ lat: c.latitude, lon: c.longitude, t: t });
+        Recorder.add(me.id, me.name, null, t, c.latitude, c.longitude, ele);
         var last = myTrack[myTrack.length - 1];
-        if (!last || (pos.timestamp - last.t) > 1500) {
-            myTrack.push({ lat: c.latitude, lon: c.longitude,
-                           ele: (c.altitude !== null && !isNaN(c.altitude)) ? c.altitude : null,
-                           t: pos.timestamp || Date.now() });
-        }
+        if (!last || (t - last.t) > 1500) myTrack.push({ lat: c.latitude, lon: c.longitude, ele: ele, t: t });
 
         var now = Date.now();
         if (now - lastSend >= SEND_MS) { lastSend = now; sendMine(); }
     }
+    function onGpsError(msg) { gpsBad = true; if (running) UI.renderNet('err', msg); else Lobby.setNote(msg); }
 
     /* ---------------- Render loop ---------------- */
     function render() {
+        if (!isLive()) return;
         var ord = an.tick(sim ? sim.now() : undefined);
         var mine = an.riders[me.id];
-        var h = sim ? { deg: simHeading, src: 'Sim' } : Sensors.heading();
-
-        UI.renderHeadingSrc(h);
-        UI.renderSpeed(mine && mine.lat !== null ? mine.speed : null,
-                       mine ? !an.isStale(mine) : false);
-
-        var pos = 0;
-        for (var i = 0; i < ord.length; i++) if (ord[i].id === me.id) pos = i + 1;
-        UI.renderRank(pos, ord.length);
-
-        // --- Compass and map: drawn in their own loops (smooth, see smooth.js);
-        //     here only the current state for them ---
-        lastCompass = { ord: ord, heading: h.deg };
-        ensureCompassLoop();
-        lastMap = { ord: ord, heading: h.deg };
+        lastMap = { ord: ord, heading: sim ? simHeading : Sensors.heading().deg };
+        renderNow(mine, ord);
         if (isPane('map')) liveMap.ensureLoop();
-        renderProfiles();
 
-        // --- List: gap always relative to ME, that is the number
-        //     you want to know while riding ---
-        var rows = ord.map(function (r) {
-            var gapM = null, gapS = null;
-            if (mine && mine.s !== null && r.s !== null && r.id !== me.id) {
-                gapM = r.s - mine.s;
-                gapS = gapM / Math.max(2, r.s > mine.s ? mine.speed : r.speed);
-            }
-            return {
-                name: r.name || r.id, color: r.color || UI.COLORS[1], emoji: UI.emojiOf(r.emoji),
-                me: r.id === me.id, speed: r.lat === null ? null : r.speed,
-                gapM: gapM, gapS: gapS, ghost: !!r.ghost,
-                dropped: r.dropped, stale: r.ghost ? false : an.isStale(r)
-            };
-        });
-        UI.renderRiders(rows);
-
-        // --- Front work ---
-        var tot = 0; ord.forEach(function (r) { if (!r.ghost) tot += r.frontMs; });
-        UI.renderFrontWork(ord.filter(function (r) { return r.frontMs > 0 && !r.ghost; })
-            .sort(function (a, b) { return b.frontMs - a.frontMs; })
-            .map(function (r) {
-                return { name: r.name || r.id, color: r.color || UI.COLORS[1],
-                         frontMs: r.frontMs, share: tot ? r.frontMs / tot : 0 };
-            }));
-
-        // --- Events ---
-        UI.renderEvents(an.events.map(function (e) { return { t: e.t, type: e.type,
-                                                              text: eventText(e) }; }));
-
-        // --- Climbs ---
-        UI.renderClimbs(an.climbs.map(function (c) {
-            return { no: c.no, gain: c.gain || 0, len: c.len || 0, grade: c.grade || 0,
-                     ranking: an.climbRanking(c).map(function (x) {
-                         var rr = an.riders[x.id];
-                         return { name: x.name, ms: x.ms, vam: x.vam,
-                                  color: (rr && rr.color) || UI.COLORS[1] };
-                     }) };
+        // The gap is always relative to YOU: that is the number you want to know while riding
+        if (isPane('group')) UI.renderRiders(ord.map(function (r) {
+            return { id: r.id, name: r.name || r.id, me: r.id === me.id, ghost: !!r.ghost, climb: climbing, speed: r.lat === null ? null : r.speed,
+                     gapM: mine && mine.s !== null && r.s !== null && r.id !== me.id ? r.s - mine.s : null, stale: r.ghost ? false : an.isStale(r) };
         }));
-
-        if (an.events.length > seenEvents && !isPane('log'))
-            UI.badge('bdgLog', an.events.length - seenEvents);
-        if (an.climbs.length > seenClimbs && !isPane('prof'))
-            UI.badge('bdgClimbs', an.climbs.length - seenClimbs);
-
-        if (running && !Net.online()) netStatus('wait', 'kein Netz – nur eigene Daten');
+        if (running && !Net.online()) netStatus('wait', 'kein Netz, nur eigene Daten');
     }
 
-    /* ---------------- Compass ----------------
-       Like the map: positions ~1x per second, drawing happens with ~30 frames
-       (smooth, see smooth.js). The compass computes in distance and bearing from
-       DIR on; both come from the smoothed positions here, not from the
-       raw reports -- otherwise dots and needle wobble every second and with
-       the GPS noise. */
-    var lastCompass = null, compassTrk = Smooth.create(), compassTmpFrame = null;
-    var compassLoopOn = false, compassLoopT = 0;
-
-    function drawCompass(ord, heading) {
-        var mine = an.riders[me.id], now = performance.now();
-        if (!mine || mine.fLat === null) {
-            UI.renderCompass(mine, [], Smooth.heading(compassTrk, heading, now));
-            return;
+    /* The large number and the line below it.
+       Rolling: your speed, and how far the next climb is.
+       Climbing: the screen turns red. With a route the number counts down the metres to the top;
+       without one nobody knows where the top is, so it stays the speed. */
+    var climbing = false;
+    function renderNow(mine, ord) {
+        var ok = mine && mine.lat !== null, o = { big: ok ? UI.fmtSpeed(mine.speed) : '0', unit: 'km/h', stale: !ok || an.isStale(mine), part: null };
+        var inp = profileInput(), c = inp.meS === null ? null : Profile.nextClimb(inp.climbs, inp.meS), known = false, was = climbing;
+        if (c && c.inside) {
+            known = !!plan || inp.route.length() - (inp.meS + c.left) > 80;         // the leader is already over the top
+            climbing = c.left > (was ? 15 : 60) || !known;
+        } else climbing = false;
+        if (climbing) {
+            o.right = T('{p} % steil', { p: I18n.num(c.grade * 100, 0) });
+            if (known) { o.big = String(Math.round(c.left)); o.unit = 'm'; o.left = T('bis oben'); o.part = 1 - c.left / Math.max(1, c.len); }
+            else o.left = T('Anstieg');
+        } else if (plan && inp.meS !== null) {
+            var len = plan.route.length();
+            o.part = inp.meS / len;
+            if (c && !c.inside) { o.left = T('Nächster Anstieg'); o.right = T('in {d}', { d: UI.fmtDist(c.dist) }); }
+            else { o.left = T('Bis zum Ziel'); o.right = UI.fmtDist(Math.max(0, len - inp.meS)); }
+        } else {
+            o.left = ghost && ghost.state === 'armed' ? T('Dein Schatten wartet am Start') : T('Gefahren');
+            o.right = UI.fmtDist(ridden());
         }
-        // Reference frame of the metres: that of the route, otherwise a provisional one around you
-        if (!route.frame && !compassTmpFrame) compassTmpFrame = Geo.frame(mine.fLat, mine.fLon);
-        var frame = route.frame || compassTmpFrame;
-        Smooth.reset(compassTrk, frame);
-
-        var seen = {}, pos = {};
-        ord.forEach(function (r) {
-            if (r.fLat === null) return;
-            var sm = Smooth.follow(compassTrk, r, frame.toXY(r.fLat, r.fLon), now,
-                                   !r.ghost && an.isStale(r));
-            seen[r.id] = true; pos[r.id] = sm;
-        });
-        Smooth.prune(compassTrk, seen);
-
-        var m = pos[me.id], peers = [];
-        if (m) {
-            ord.forEach(function (r) {
-                var p = pos[r.id];
-                if (!p || r.id === me.id) return;
-                var dx = p.x - m.x, dy = p.y - m.y;      // x = east, y = north
-                peers.push({
-                    color: r.color || UI.COLORS[1], emoji: UI.emojiOf(r.emoji),
-                    short: (r.name || r.id).slice(0, 6),
-                    dist: Math.hypot(dx, dy),
-                    bearing: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360,
-                    ahead: (r.s !== null && mine.s !== null) ? (r.s > mine.s) : null,
-                    stale: r.ghost ? false : an.isStale(r)
-                });
-            });
-        }
-        UI.renderCompass(mine, peers, Smooth.heading(compassTrk, heading, now));
+        UI.renderBig(o);
+        if (was !== climbing) { $('rideLive').classList.toggle('climb', climbing); syncChrome(); }
+    }
+    /* Distance so far; counting the whole track five times a second would be a waste */
+    var rid = { n: 0, d: 0 };
+    function ridden() {
+        if (myTrack.length < rid.n) rid = { n: 0, d: 0 };
+        for (var i = Math.max(1, rid.n); i < myTrack.length; i++) { var a = myTrack[i - 1], b = myTrack[i], d = Geo.distance(a.lat, a.lon, b.lat, b.lon); if (d < 300) rid.d += d; }
+        rid.n = myTrack.length;
+        return rid.d;
     }
 
-    function compassLoop(ts) {
-        if (!isPane('compass') || document.hidden) { compassLoopOn = false; return; }
-        if (ts - compassLoopT >= 33 && lastCompass) { compassLoopT = ts; drawCompass(lastCompass.ord, lastCompass.heading); }
-        requestAnimationFrame(compassLoop);
+    /* ---------------- Invite ---------------- */
+    function qrInto(id) {
+        try { $(id).innerHTML = QR.svg(shareLink()); }
+        catch (e) { $(id).innerHTML = '<div class="empty">' + T('Der Link ist zu lang für einen QR-Code.') + '</div>'; }      // relay address with a huge path
     }
-    function ensureCompassLoop() {
-        if (compassLoopOn || !isPane('compass')) return;
-        compassLoopOn = true;
-        requestAnimationFrame(compassLoop);
-    }
-
-    function showQr() {
+    async function shareInvite(btn) {
         var url = shareLink();
+        try { if (navigator.share) { await navigator.share({ title: 'Gruppenausfahrt', url: url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
         try {
-            $('qrBox').innerHTML = QR.svg(url);
-        } catch (e) {
-            // Link too long for the largest QR version (relay URL with a huge path)
-            $('qrBox').innerHTML = '<div class="empty">' + T('Der Link ist zu lang für einen QR-Code. Bitte „Link zum Mitfahren teilen“ nutzen.') + '</div>';
-        }
-        $('qrOverlay').hidden = false;
+            await navigator.clipboard.writeText(url);
+            btn.textContent = T('Link kopiert'); btn._txt = null;
+            setTimeout(function () { if (btn.id === 'btnShare') btn.textContent = T('Link senden'); }, 1800);
+        } catch (e) { prompt(T('Diesen Link weitergeben:'), url); }
     }
 
-    function eventText(e) { return UI.eventText(an, e); }
-
-    /* ---------------- Simulation ---------------- */
+    /* ---------------- Demo ---------------- */
     function simStart() {
         if (running) { alert(T('Erst die laufende Ausfahrt beenden.')); return; }
-        route = new Route(); an = new Analytics(route);
-        seenEvents = 0; seenClimbs = 0;
-        myTrack = []; simSaved = false; Recorder.reset(me.id);
-        SegUI.startLive('sim'); SegUI.setWorld('sim');
-        armGhostAgain();
-        var others = UI.COLORS.filter(function (c, i) { return i !== me.colorIdx; });
-        sim = SimMode.create({ meId: me.id, meName: me.name, meColor: myColor(), meEmoji: me.emoji,
-                               colors: others.slice(0, 4) });
+        Lobby.close(true); stopNet(); Sensors.stopGps();
+        simKept = { plan: plan, ghost: ghost }; ghost = null;
+        plan = makePlan('demo', T('Demo-Runde'), SimMode.track()); planHint = {};
+        fresh();
+        sim = SimMode.create({ meId: me.id, meName: me.name });
         simWarp = 1;
         $('simbar').hidden = false;
-        setLive();
-        netStatus('wait', 'Simulation – nichts wird gesendet');
         /* Lead-in: only from ~150 m of route axis are order and gaps
            reliable. Without it everybody would stand at "0 m" at the start. */
         simAdvance(25);
-        syncSimBar();
-        simTimer = setInterval(simTick, 1000);
+        setLive(); showView('ride'); syncSimBar();
+        simTimer = setInterval(function () { if (!sim) return; simAdvance(simWarp); syncSimBar(); if (sim.done) simStop(); }, 1000);
         render();
-        showView('ride');
     }
 
     function simStop() {
-        clearInterval(simTimer); simTimer = null; SegUI.stopLive();
-        if (!simSaved && sim && sim.t >= 60) { simSaved = true; finishRecording('sim'); }
-        armGhostAgain();
+        clearInterval(simTimer); simTimer = null;
+        var rec = sim && myTrack.length >= Rides.MIN_POINTS ? Rides.make({ src: 'sim', name: T('Demo-Fahrt'), pts: myTrack }) : null, g = rec && Recorder.pack();
         sim = null; simHeading = null;
-        // Do not carry the simulation state over into a real ride
-        route = new Route(); an = new Analytics(route);
-        seenEvents = 0; seenClimbs = 0;
+        plan = simKept.plan; ghost = simKept.ghost; simKept = null; planHint = {};
         $('simbar').hidden = true;
-        setLive();
-        netStatus('off', 'bereit zum Start');
-        renderGhostUi();
-        render();
+        Msg.clear(); fresh(); setLive(); netStatus('off', 'bereit zum Start'); showView('ride');
+        if (rec) openSummary(rec, g);
     }
 
     /* Every wall-clock second: warp simulated seconds. One report per
@@ -415,413 +369,317 @@
     function simAdvance(n) {
         for (var i = 0; i < n && !sim.done; i++) {
             sim.step().forEach(function (m) {
-                an.ingest(m.id, { lat: m.lat, lon: m.lon, ele: m.ele, speed: m.speed,
-                                  heading: m.heading, acc: m.acc, t: m.t,
-                                  name: m.name, color: m.color, emoji: m.me ? me.emoji : m.emoji });
-                Recorder.add(m.id, m.name, m.color, m.t, m.lat, m.lon, m.ele, m.me ? me.emoji : m.emoji);
-                if (m.me) {
-                    SegUI.feed({ lat: m.lat, lon: m.lon, t: m.t });
-                    an.riders[m.id].self = true; simHeading = m.heading;
-                    myTrack.push({ lat: m.lat, lon: m.lon, ele: m.ele, t: m.t });
-                }
+                an.ingest(m.id, { lat: m.lat, lon: m.lon, ele: m.ele, speed: m.speed, heading: m.heading, acc: m.acc, t: m.t, name: m.name });
+                Recorder.add(m.id, m.name, null, m.t, m.lat, m.lon, m.ele);
+                if (m.me) { an.riders[m.id].self = true; simHeading = m.heading; myTrack.push({ lat: m.lat, lon: m.lon, ele: m.ele, t: m.t }); }
             });
-            ghostStep(sim.now(), sim.t * 1000);
             an.tick(sim.now());
             sim.dueMessages().forEach(function (m) { Msg.receive(m); });
         }
-        if (sim.done && !simSaved) { simSaved = true; finishRecording('sim'); }
     }
-
-    function simTick() {
-        if (!sim) return;
-        simAdvance(simWarp);
-        syncSimBar();
-        render();
-    }
-
     function syncSimBar() {
         if (!sim) return;
-        $('simEffort').textContent = Math.round(sim.effort * 100) + ' %';
         $('btnSimAttack').classList.toggle('on', sim.boosting());
-        document.querySelectorAll('#simbar [data-warp]').forEach(function (b) {
-            b.classList.toggle('on', +b.dataset.warp === simWarp);
-        });
-        var km = I18n.num(sim.meS() / 1000, 1), tot = I18n.num(sim.length / 1000, 1);
-        $('simMsg').textContent = sim.done
-            ? T('Ziel erreicht – Simulation zu Ende. Beenden und neu starten zum Wiederholen.')
-            : T('Du: km {a} von {b} · Zeit {t}', { a: km, b: tot, t: UI.fmtDur(sim.t * 1000) });
+        document.querySelectorAll('#simbar [data-warp]').forEach(function (b) { b.classList.toggle('on', +b.dataset.warp === simWarp); });
+    }
+
+    /* ---------------- A ride from start to end ---------------- */
+    /* Every ride begins with an empty analysis: neither the last one nor a demo may leak into it */
+    function fresh() {
+        route = new Route(); an = new Analytics(route); lastMap = null; planHint = {};
+        myTrack = []; coffeeStamps = []; Recorder.reset(me.id);
+        climbing = false; $('rideLive').classList.remove('climb');
+    }
+
+    /* Start MUST come from a user gesture: iOS only releases the
+       compass that way, and Wake Lock as well. */
+    async function startRide() {
+        if (running || sim) return;
+        Lobby.close(false);
+        fresh(); running = true;
+        SegUI.startLive('real'); armGhostAgain();
+        if (myFix && Date.now() - (myFix.timestamp || 0) < 15000) onFix(myFix);
+        setLive(); showView('ride'); render();
+        await Sensors.startCompass();
+        Sensors.keepAwake(true);
+        if (!Sensors.startGps(onFix, onGpsError)) netStatus('err', 'Kein GPS verfügbar');
+        startNet();
+    }
+    function stopRide() {
+        running = false;
+        Sensors.stopGps(); Sensors.keepAwake(false); stopNet();
+        finishRecording();
+        SegUI.stopLive(); armGhostAgain(); Msg.clear();
+        setLive(); netStatus('off', 'gestoppt'); showView('ride');
+    }
+
+    /* Meeting point: from here on the group sees you */
+    function openLobby() {
+        qrInto('btnQr'); renderRouteUi();
+        startNet(); Lobby.open();
+        if (!Sensors.startGps(onFix, onGpsError)) Lobby.setNote(T('Dieser Browser hat keine Geolocation-API.'));
+        Lobby.render();
+    }
+    function leaveLobby() {
+        if (!Lobby.isOpen()) return;
+        Lobby.close(true).then(function () { setTimeout(function () { if (!running && !Lobby.isOpen()) { stopNet(); Sensors.stopGps(); netStatus('off', 'bereit zum Start'); } }, 400); });
     }
 
     /* ---------------- Recording ---------------- */
-    function setRideMsg(t) { $('rideMsg').textContent = t || ''; }
+    function setRideMsg(t) { $('rideMsg').textContent = t || ''; $('routeMsg').textContent = t || ''; }
 
-    function finishRecording(src) {
+    function finishRecording() {
         if (myTrack.length < Rides.MIN_POINTS) { Rides.clearDraft(); return; }
         var cof = LigaMetrics.countCoffee(coffeeStamps);
-        var r = Rides.save({ src: src, pts: myTrack, group: Recorder.riderCount() >= 2 ? Recorder.pack() : null, x: cof ? { coffee: cof } : null });
+        var r = Rides.save({ src: 'ride', pts: myTrack, group: Recorder.riderCount() >= 2 ? Recorder.pack() : null, x: cof ? { coffee: cof } : null });
         Rides.clearDraft();
-        setRideMsg(r.ok ? T('„{name}“ gespeichert – {d}, {t}. Unter „Fahrten“ als Ghost verwendbar.', { name: r.rec.name, d: UI.fmtDist(r.rec.dist), t: UI.fmtDur(r.rec.dur) })
-                        : r.err);
-        renderRides();
-        if (r.ok) { analyseRide(r.rec); if (src === 'ride') LigaSync.rideSaved(r.rec); }
+        setRideMsg(r.ok ? '' : r.err);
+        ridesChanged();
+        if (!r.ok) { alert(r.err); return; }
+        LigaSync.rideSaved(r.rec);
+        analyseRide(r.rec, true);
     }
 
     /* After the ride: find segments, update best times and records. Runs in small
-       chunks in the background (a few seconds for long rides), result in lastReport. */
-    var lastReport = null;
-    function analyseRide(rec) {
-        lastReport = null;
-        setRideMsg(T('„{name}“ gespeichert. Auswertung läuft …', { name: rec.name }));
+       chunks in the background (a few seconds for long rides). */
+    function analyseRide(rec, show) {
         return Segments.processRide(rec).then(function (rep) {
-            lastReport = rep ? { rideId: rec.id, rep: rep } : null;
             if (rep) SegUI.setReport(rep);
-            var note = T('„{name}“ gespeichert', { name: rec.name });
-            if (rep) {
-                var pb = rep.efforts.filter(function (e) { return e.isPB && !e.first; }).length;
-                var firsts = rep.efforts.filter(function (e) { return e.first; }).length;
-                if (pb) note += ' · ' + (pb > 1 ? T('{n} neue Bestzeiten', { n: pb }) : T('1 neue Bestzeit'));
-                if (firsts) note += ' · ' + (firsts > 1 ? T('{n} neue Segmente', { n: firsts }) : T('1 neues Segment'));
-                if (rep.records.length) note += ' · ' + (rep.records.length > 1 ? T('{n} Rekorde', { n: rep.records.length }) : T('1 Rekord'));
-            }
-            setRideMsg(note + '.');
-            if (typeof SegUI !== 'undefined') SegUI.refresh();
-            // Real rides: show the summary right away. Simulations only on button press.
-            if (rec.src === 'ride' && rec.dur > 120000 && rec.dist > 500) openSummary(rec.id);
+            SegUI.refresh();
+            if (show && rec.dur > 120000 && rec.dist > 500) openSummary(rec.id);
         }, function (e) { setRideMsg(T('Auswertung fehlgeschlagen: {e}', { e: e && e.message || e })); });
     }
 
-    /* ---------------- Summary ---------------- */
-    var sumData = null;
-    function openSummary(id) {
-        $('sumOverlay').hidden = false; $('sumBusy').hidden = false; $('sumBody').innerHTML = ''; $('sumMsg').textContent = '';
-        sumData = null;
-        Summary.forRide(id, function (f) { $('sumBusy').textContent = T('Bilanz wird berechnet … {p} %', { p: Math.round(f * 100) }); }).then(function (d) {
+    /* ---------------- Page of a ride ---------------- */
+    var sumData = null, sumId = null, sumRec = null;
+    /* what: ID of a saved ride, or (demo) the record itself with its group */
+    function openSummary(what, group) {
+        var rec = typeof what === 'string' ? Rides.get(what) : what;
+        if (!rec) return;
+        sumId = rec.id; sumRec = rec; sumData = null;
+        $('sumOverlay').hidden = false; $('sumOverlay').scrollTop = 0; $('sumBusy').hidden = false; $('sumBody').innerHTML = ''; $('sumActs').innerHTML = ''; $('sumMsg').textContent = '';
+        Msg.clear(); syncChrome(); nav('page');
+        Summary.forData(rec, typeof what === 'string' ? Rides.getGroup(what) : group, function (f) { $('sumBusy').textContent = T('Wird ausgewertet … {p} %', { p: Math.round(f * 100) }); }).then(function (d) {
+            if (sumId !== rec.id) return;
             sumData = d;
             $('sumBusy').hidden = true;
-            $('sumBody').innerHTML = Summary.html(d);
-            $('sumThumb').innerHTML = '<svg viewBox="0 0 340 190" preserveAspectRatio="xMidYMid meet">' + Summary.thumbSvg(d, 340, 190) + '</svg>';
-        }, function (e) { $('sumBusy').hidden = true; $('sumBody').textContent = T('Bilanz nicht möglich: {e}', { e: e && e.message || e }); });
+            drawSummary();
+        }, function (e) { $('sumBusy').hidden = true; $('sumBody').textContent = T('Auswertung fehlgeschlagen: {e}', { e: e && e.message || e }); });
+    }
+    function drawSummary() {
+        if (!sumData) return;
+        var d = sumData, r = sumRec, row = function (act, txt, cls) { return '<button class="row ' + (cls || '') + '" data-act="' + act + '"><span>' + txt + '</span></button>'; };
+        $('sumBody').innerHTML = Summary.html(d); Summary.mount(d);
+        if (r.src === 'sim') { $('sumActs').innerHTML = '<button class="btn go" data-act="real"><span>' + T('Neue Ausfahrt') + '</span>' + UI.icon('arrow') + '</button><button class="btn line" data-act="demo">' + T('Demo nochmal ansehen') + '</button>'; return; }
+        var up = LigaSync.eligible(r) && LigaApi.account();
+        $('sumActs').innerHTML = '<button class="btn go" data-act="share"><span>' + T('Teilen') + '</span>' + UI.icon('arrow') + '</button><button class="btn line" data-act="again">' + T('Nochmal fahren') + '</button><div class="rows">' +
+            row('replay', T('Replay ansehen')) + row('gpx', T('Als GPX sichern')) + (up ? row('liga', T('In der Liga teilen')) : '') + row('del', T('Löschen'), 'del') + '</div>';
+    }
+    function closeSummary() { $('sumOverlay').hidden = true; sumId = null; syncChrome(); }
+    function sumAct(act) {
+        var id = sumId; if (!id) return;
+        if (act === 'share') {
+            if (!sumData) return;
+            $('sumMsg').textContent = T('Bild wird erzeugt …');
+            Summary.share(sumData).then(function () { $('sumMsg').textContent = ''; }, function (e) { $('sumMsg').textContent = T('Teilen nicht möglich: {e}', { e: e && e.message || e }); });
+        }
+        else if (act === 'again') { closeSummary(); setPlan(id); showView('lobby'); }
+        else if (act === 'real') { closeSummary(); showView('lobby'); }
+        else if (act === 'demo') { closeSummary(); simStart(); }
+        else if (act === 'replay') ReplayUI.open(id);
+        else if (act === 'gpx') exportRide(id);
+        else if (act === 'liga') { closeSummary(); LigaUI.showRide(id); showView('liga'); }
+        else if (act === 'del') {
+            if (!confirm(T('Diese Ausfahrt löschen?'))) return;
+            if (plan && plan.id === id) clearPlan();
+            var src = sumRec.src;
+            Rides.remove(id); delete shapes[id]; Segments.forgetRide(id, src);
+            closeSummary(); SegUI.refresh(); ridesChanged();
+        }
     }
 
     /* Draft every 60 s: if the battery dies during the ride or the
        browser crashes, the ride is not gone the next time it is opened. */
-    function saveDraftNow() {
-        if ((running || sim) && myTrack.length) Rides.saveDraft(sim ? 'sim' : 'ride', myTrack);
-    }
-
+    function saveDraftNow() { if (running && myTrack.length) Rides.saveDraft('ride', myTrack); }
     function recoverDraft() {
         var d = Rides.draft();
         if (!d) return;
         Rides.clearDraft();
         var pts = Rides.unpack(d);
-        if (pts.length < Rides.MIN_POINTS) return;
-        var r = Rides.save({ src: d.src || 'ride', pts: pts,
-                             name: T('Wiederhergestellt') + ' ' + Rides.fmtDate(pts[0].t) });
+        if (pts.length < Rides.MIN_POINTS || d.src === 'sim') return;
+        var r = Rides.save({ src: d.src || 'ride', pts: pts });
         setRideMsg(r.ok ? T('Eine nicht beendete Fahrt wurde wiederhergestellt.') : r.err);
     }
 
-    /* ---------------- Ghost ---------------- */
+    /* ---------------- Ghost: your own time rides along as a shadow ---------------- */
     function ghostFactor() { return parseFloat($('ghostPace').value) || 1; }
 
     function armGhost(id) {
         var rec = Rides.get(id);
-        if (!rec) { setRideMsg(T('Diese Ausfahrt ist nicht mehr gespeichert.')); return; }
         dropGhostRider();
-        ghost = { rec: rec, g: Ghost.make(rec, ghostFactor()), state: 'armed', t0: null };
-        renderGhostUi(); renderRides();
+        ghost = rec ? { rec: rec, g: Ghost.make(rec, ghostFactor()), state: 'armed', t0: null } : null;
     }
-
-    // When a new ride/simulation starts, the ghost waits at the start again
-    function armGhostAgain() {
-        if (!ghost) return;
-        dropGhostRider();
-        ghost.g = Ghost.make(ghost.rec, ghostFactor());
-        ghost.state = 'armed'; ghost.t0 = null;
-        renderGhostUi();
-    }
-
-    function dropGhost() {
-        dropGhostRider(); ghost = null;
-        renderGhostUi(); renderRides();
-    }
-
+    // When a new ride starts, the ghost waits at the start again
+    function armGhostAgain() { if (ghost) armGhost(ghost.rec.id); }
+    function dropGhost() { dropGhostRider(); ghost = null; }
     function dropGhostRider() { if (an && an.riders && an.riders.ghost) delete an.riders.ghost; }
 
-    /* One step: stamp = timestamp of the report, clock = ghost clock in ms
-       (real time, or simulation time -- then the ghost runs along in time lapse). */
-    function ghostStep(stamp, clock) {
+    /* One step in real time */
+    function ghostStep(now) {
         if (!ghost || ghost.state === 'done') return;
         if (ghost.state === 'armed') {
             var mine = an.riders[me.id];
             if (!mine || mine.lat === null) return;
             if (Geo.distance(mine.lat, mine.lon, ghost.g.start.lat, ghost.g.start.lon) > GHOST_START_M) return;
-            ghost.state = 'running'; ghost.t0 = clock;
+            ghost.state = 'running'; ghost.t0 = now;
         }
-        var r = ghost.g.at((clock - ghost.t0) / 1000);
-        if (r.done) {
-            ghost.state = 'done'; ghost.doneAt = (clock - ghost.t0) / 1000;
-            dropGhostRider();
-            return;
-        }
-        an.ingest('ghost', { lat: r.lat, lon: r.lon, ele: r.ele, speed: r.speed,
-                             heading: r.heading, acc: 5, t: stamp,
-                             name: 'Ghost', color: GHOST_COLOR });
+        var r = ghost.g.at((now - ghost.t0) / 1000);
+        if (r.done) { ghost.state = 'done'; dropGhostRider(); return; }
+        an.ingest('ghost', { lat: r.lat, lon: r.lon, ele: r.ele, speed: r.speed, heading: r.heading, acc: 5, t: now, name: T('Schatten') });
         an.riders.ghost.ghost = true;
-    }
-
-    function startGhostNow() {
-        if (!ghost || ghost.state !== 'armed') return;
-        if (!running && !sim) { setRideMsg(T('Erst eine Ausfahrt oder die Simulation starten.')); return; }
-        ghost.state = 'running';
-        ghost.t0 = sim ? sim.t * 1000 : Date.now();
-        renderGhostUi();
-    }
-
-    function renderGhostUi() {
-        var st = $('ghostState'), off = $('btnGhostOff'), live = $('ghostLive'), now = $('btnGhostNow');
-        $('ghostPace').disabled = !!ghost && ghost.state === 'running';
-        $('ghostPaceBox').hidden = !ghost;
-        $('btnGhostPick').textContent = ghost ? T('Andere Fahrt wählen …') : T('Fahrt als Ghost wählen …');
-        live.hidden = true;
-        if (!ghost) {
-            st.innerHTML = T('Kein Ghost gewählt. Er fährt mit Rang, Lücke und Karte wie jeder andere mit – zum Beispiel deine Bestzeit von neulich.');
-            off.hidden = true;
-            return;
-        }
-        off.hidden = false;
-        var nm = '<b>' + UI.escapeHtml(ghost.rec.name) + '</b>';
-        if (ghost.state === 'armed') {
-            var mine = an.riders[me.id], txt;
-            if (!running && !sim) {
-                txt = T('wartet. Er startet, sobald du die Ausfahrt startest und am Startpunkt bist ({m} m).', { m: GHOST_START_M });
-            } else if (mine && mine.lat !== null) {
-                var d = Geo.distance(mine.lat, mine.lon, ghost.g.start.lat, ghost.g.start.lon);
-                txt = T('wartet am Startpunkt – noch {d} entfernt. Er startet automatisch ab {m} m.', { d: UI.fmtDist(d), m: GHOST_START_M });
-            } else { txt = T('wartet auf deine Position.'); }
-            st.innerHTML = 'Ghost ' + nm + ' ' + txt;
-            if (running || sim) { live.hidden = false; $('ghostLiveTxt').innerHTML = 'Ghost ' + nm + ' ' + T('wartet am Start.'); }
-        } else if (ghost.state === 'running') {
-            var t = ((sim ? sim.t * 1000 : Date.now()) - ghost.t0) / 1000;
-            st.innerHTML = 'Ghost ' + nm + ' ' + T('fährt: {a} von {b}.', { a: UI.fmtDur(t * 1000), b: UI.fmtDur(ghost.g.dur * 1000) });
-        } else {
-            st.innerHTML = 'Ghost ' + nm + ' ' + T('ist nach {t} im Ziel.', { t: UI.fmtDur(ghost.doneAt * 1000) });
-        }
     }
 
     /* Language switch: draw again what scripts have written into the page */
     function relang() {
         renderLinkNote(); renderNetNote();
         if (lastNet) UI.renderNet(lastNet.s, T(lastNet.k, lastNet.v));
-        $('btnSim').textContent = T('Simulation starten');
-        $('btnStop').textContent = sim ? T('Simulation beenden') : T('Ausfahrt beenden');
-        renderRides(); renderGhostUi(); renderRouteUi(); syncMeChip(); syncSimBar(); renderProfiles();
+        renderRouteUi(); syncMe(); syncOldSims();
         Msg.render(); liveMap.relabel(); SegUI.refresh(); LigaUI.relang(); ReplayUI.relang();
-        if (!$('sumOverlay').hidden && sumData) $('sumBody').innerHTML = Summary.html(sumData);
-        if (!$('rideOverlay').hidden && detailId) openRide(detailId);
-        if (!$('pickOverlay').hidden && pickMode) openPick(pickMode);
-        render();
+        if (Lobby.isOpen()) Lobby.render();
+        if (!$('sumOverlay').hidden) drawSummary();
+        if (!$('joinView').hidden) { joinTexts(); drawJoin(); }
+        ridesChanged(); render();
     }
 
-    /* ---------------- Planned route (overlay) ----------------
-       Every saved track -- own ride, GPX import, training plan -- can be put
-       under the map as a line. There is no warning on deviation: the line
-       is a signpost, not a rule. With a route the elevation profile also knows
-       the part AHEAD of the leader (the live axis ends at him, after all). */
+    /* ---------------- Route ----------------
+       Every saved track -- own ride, GPX import, training plan -- can be the route. There is no
+       warning on deviation: the line is a signpost, not a rule. With a route the app also knows
+       what lies AHEAD of the leader (the live axis ends at him, after all): the next climb. */
+    function makePlan(id, name, all) {
+        var pts = Track.thin(all, 8), rt = Route.fromPoints(pts, 10);
+        rt.smoothElevation();
+        return { id: id, name: name, route: rt, climbs: new Analytics(rt).scanClimbs(), gain: Track.gain(pts),
+                 overlay: { name: name, len: rt.length(), route: rt, pts: rt.pts.map(function (p) { return { lat: p.lat, lon: p.lon, ele: p.ele, s: p.s }; }) } };
+    }
     function setPlan(id) {
         var rec = Rides.get(id);
-        if (!rec) { plan = null; return; }
-        var pts = Track.thin(Rides.unpack(rec), 8);
-        var rt = Route.fromPoints(pts, 10);
-        rt.smoothElevation();
-        plan = {
-            id: id, name: rec.name, route: rt,
-            climbs: new Analytics(rt).scanClimbs(),
-            gain: Track.gain(pts),
-            overlay: { name: rec.name, len: rt.length(), route: rt,
-                       pts: rt.pts.map(function (p) { return { lat: p.lat, lon: p.lon, ele: p.ele, s: p.s }; }) }
-        };
-        store('plan', id);
-        planHint = {};
-        syncProfMode(); renderRouteUi();
+        if (!rec) { clearPlan(); return; }
+        plan = makePlan(id, rec.name, Rides.unpack(rec));
+        store('plan', id); planHint = {};
+        syncRace(); renderRouteUi();
     }
-    function clearPlan() { plan = null; store('plan', ''); planHint = {}; syncProfMode(); renderRouteUi(); }
+    function clearPlan() { plan = null; store('plan', ''); planHint = {}; syncRace(); renderRouteUi(); }
+
+    /* "Race yourself": one switch, remembered, belongs to the chosen route */
+    function wantsRace() { return store('race') === '1'; }
+    function syncRace() { if (plan && wantsRace()) armGhost(plan.id); else dropGhost(); }
 
     function renderRouteUi() {
-        var st = $('routeState');
-        if (!plan) {
-            st.innerHTML = T('Keine Route gewählt. Eine gespeicherte Fahrt, ein GPX-Track oder ein Plan wird als Linie auf der Karte gezeigt; das Höhenprofil kennt dann auch das Stück vor dem Führenden.');
-            $('btnRouteOff').hidden = true;
-        } else {
-            st.innerHTML = T('Route') + ' <b>' + UI.escapeHtml(plan.name) + '</b> · ' + UI.fmtDist(plan.route.length()) + ' · +' + Math.round(plan.gain) + ' ' + T('Hm');
-            $('btnRouteOff').hidden = false;
+        $('routeName').textContent = plan ? plan.name + ', ' + UI.fmtDist(plan.route.length()) : T('Frei fahren');
+        if (!isView('route')) return;
+        var l = shownRides();
+        function pick(id, glyph, name, sub) {
+            return '<button class="rpick" data-id="' + id + '" aria-pressed="' + ((plan ? plan.id : '') === id) + '">' + glyph + '<span><b>' + UI.escapeHtml(name) + '</b><small>' + sub + '</small></span><i></i></button>';
         }
-        $('btnRoutePick').textContent = plan ? T('Andere Route wählen …') : T('Route wählen …');
+        $('routeList').innerHTML = pick('', RouteMap.glyph(null), T('Frei fahren'), T('einfach los, ohne Linie')) +
+            l.map(function (r) { return pick(r.id, RouteMap.glyph(shape(r.id).pts), r.name, UI.day(r.start) + ', ' + UI.fmtDist(r.dist)); }).join('');
+        $('raceCard').hidden = !plan;
+        if (!plan) return;
+        var src = (l.filter(function (r) { return r.id === plan.id; })[0] || {}).src, own = src === 'ride' || src === 'gpx';
+        $('raceTitle').textContent = own ? T('Gegen dich selbst fahren') : T('Gegen diese Zeit fahren');
+        $('raceNote').textContent = T('Die gespeicherte Fahrt rollt als Schatten mit.');
+        $('btnRace').setAttribute('aria-pressed', wantsRace() ? 'true' : 'false');
+        $('racePace').hidden = !wantsRace();
     }
 
-    /* ---------------- Elevation profile ----------------
-       With a route: the profile of the whole route, the riders projected onto it (also ahead of
-       the leader). Without: the live axis, it ends at the leader. */
     function planS(r) {
-        var pr = plan.route.project(r.fLat, r.fLon, planHint[r.id]);
+        var rt = plan.route, pr = rt.project(r.fLat, r.fLon, planHint[r.id]);
         if (!pr || pr.offset > 150) return null;            // far off the route: do not point at it
-        planHint[r.id] = pr.s;
-        return Math.max(0, Math.min(plan.route.length(), pr.s));
+        /* project() prefers the piece that fits the previous position. That is right where the road
+           meets itself again, but at walking pace the metres to the top would stand still at every
+           corner point. So take the really nearest point in the immediate surroundings. */
+        var xy = rt.frame.toXY(r.fLat, r.fLon), best = pr.s, bd = Infinity;
+        for (var i = Math.max(0, rt._idxAtS(Math.max(0, pr.s - 45))); i < rt.pts.length - 1 && rt.pts[i].s < pr.s + 45; i++) {
+            var p = rt.pts[i], q = rt.pts[i + 1], c = Geo.projectOnSegment(xy.x, xy.y, p.x, p.y, q.x, q.y);
+            if (!q.gap && c.dist < bd) { bd = c.dist; best = p.s + Math.max(0, Math.min(1, c.t)) * (q.s - p.s); }
+        }
+        planHint[r.id] = best;
+        return Math.max(0, Math.min(rt.length(), best));
     }
 
     function profileInput() {
-        var ord = lastMap ? lastMap.ord : [], riders = [], meS = null;
-        function add(r, sv) {
-            if (sv === null || sv === undefined) return;
-            riders.push({ id: r.id, name: r.name, color: r.color, emoji: UI.emojiOf(r.emoji), s: sv, self: r.id === me.id,
-                          ghost: !!r.ghost, stale: !r.ghost && an.isStale(r) });
-            if (r.id === me.id) meS = sv;
+        var ord = lastMap ? lastMap.ord : [], meS = null;
+        ord.forEach(function (r) { if (r.id === me.id && r.fLat !== null) meS = plan ? planS(r) : r.s; });
+        return { route: plan ? plan.route : route, climbs: plan ? plan.climbs : an.climbs, meS: meS };
+    }
+
+    /* ---------------- Rides ---------------- */
+    /* Old simulations stay in the storage until they are deleted (More > Data), but are not shown */
+    function shownRides() { return Rides.list().filter(function (r) { return r.src !== 'sim'; }); }
+
+    /* Shape and number of riders of a ride. Unpacking takes time, so this is done once per ride. */
+    var shapes = {};
+    function shape(id) {
+        if (!shapes[id]) {
+            var rec = Rides.get(id), g = Rides.getGroup(id), p = rec ? Track.smooth(Rides.unpack(rec), 4) : [], step = Math.max(1, Math.floor(p.length / 220));
+            shapes[id] = { n: g ? g.riders.length : 1, pts: p.filter(function (x, i) { return i % step === 0 || i === p.length - 1; }).map(function (x) { return [x.lat, x.lon]; }) };
         }
-        if (plan) {
-            ord.forEach(function (r) { if (r.fLat !== null) add(r, planS(r)); });
-            return { route: plan.route, riders: riders, climbs: plan.climbs, meS: meS };
-        }
-        ord.forEach(function (r) { add(r, r.s); });
-        return { route: route, riders: riders, climbs: an.climbs, meS: meS };
+        return shapes[id];
     }
+    function when(r) { return UI.day(r.start) + (r.src === 'plan' ? '' : ' ' + UI.together(shape(r.id).n)); }
 
-    function renderProfiles() {
-        var onClimbs = isPane('prof');
-        var onMap = isPane('map') && !$('mapProf').hidden;
-        if (!onClimbs && !onMap) return;
-        var inp = profileInput();
-        inp.mode = profMode || (plan ? 'ahead' : 'all');
-        if (onClimbs) {
-            var i1 = Profile.render($('climbProfSvg'), inp);
-            if (i1) $('climbProfInfo').textContent = Profile.describe(i1.next) ||
-                (plan ? T('Route „{name}“ · {d} · +{g} Hm', { name: plan.name, d: UI.fmtDist(plan.route.length()), g: Math.round(plan.gain) }) : '');
-        }
-        if (onMap) {
-            var i2 = Profile.render($('mapProfSvg'), inp);
-            if (i2) $('mapProfInfo').textContent = Profile.describe(i2.next);
-        }
+    function ridesChanged() { if (isView('rides')) renderRides(); if (isView('route')) renderRouteUi(); renderHome(); }
+
+    function renderHome() {
+        if (!isView('ride') || isLive()) return;
+        var l = shownRides(), r = l.filter(function (x) { return x.src === 'ride' || x.src === 'gpx'; })[0] || l[0];
+        $('homeFirst').hidden = !!r; $('home').hidden = !r;
+        if (!r) { drawFirst(); return; }
+        $('homeTitle').textContent = r.name;
+        $('homeSub').textContent = when(r) + ', ' + UI.fmtDist(r.dist);
+        $('homeRides').textContent = l.length;
+        $('homeMap').dataset.id = r.id;
+        RouteMap.draw($('homeMap'), { pad: [34, 40, 34], lines: [{ pts: shape(r.id).pts, cls: 'me', halo: true }] });
+        var s = LigaUI.homeLine();
+        $('homeLiga').textContent = s.name; $('homeLigaV').textContent = s.value;
     }
-
-    function syncProfMode() {
-        var m = profMode || (plan ? 'ahead' : 'all');
-        document.querySelectorAll('[data-pm]').forEach(function (b) { b.classList.toggle('on', b.dataset.pm === m); });
+    function drawFirst() {
+        var H = Math.max(120, $('firstArt').clientHeight), y = [0.14, 0.32, 0.47].map(function (f) { return Math.round(H * f); }), m = Math.round(H * 0.66), e = Math.round(H * 0.94);
+        $('firstArt').innerHTML = '<svg aria-hidden="true"><path class="dline" d="M36 0V' + H + '"/>' + y.concat([e]).map(function (v) { return '<circle class="ddot" cx="36" cy="' + v + '" r="11"/>'; }).join('') + '<circle class="dme" cx="36" cy="' + m + '" r="18"/></svg>';
     }
-
-    /* Sub-tabs of "Rides": rides / segments / records */
-    function showSub(name) {
-        ['rides', 'seg', 'rec'].forEach(function (x) { $('sub-' + x).hidden = x !== name; });
-        document.querySelectorAll('[data-sub]').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === name); });
-        if (name === 'seg' || name === 'rec') SegUI.refresh();
-    }
-
-    /* Panes of the live screen: compass / map / profile / events */
-    var PANES = ['compass', 'map', 'prof', 'log'];
-    function showPane(name) {
-        if (PANES.indexOf(name) < 0) name = 'compass';
-        PANES.forEach(function (x) { $('lv-' + x).classList.toggle('active', x === name); });
-        document.querySelectorAll('[data-lv]').forEach(function (b) { b.classList.toggle('on', b.dataset.lv === name); });
-        store('lpane', name);
-        if (name === 'map')  { render(); liveMap.ensureLoop(); }
-        if (name === 'prof') { renderProfiles(); seenClimbs = an.climbs.length; UI.badge('bdgClimbs', 0); }
-        if (name === 'compass') ensureCompassLoop();
-        if (name === 'log')  { seenEvents = an.events.length; UI.badge('bdgLog', 0); }
-    }
-
-    /* Ready state vs. live screen of the ride tab */
-    function setLive() {
-        $('v-ride').classList.toggle('is-live', isLive());
-        document.querySelector('nav [data-v="ride"]').classList.toggle('riding', isLive());     // dot: a ride is running, also visible on the other tabs
-        $('btnStop').textContent = sim ? T('Simulation beenden') : T('Ausfahrt beenden');
-        var cur = PANES.filter(function (x) { return $('lv-' + x).classList.contains('active'); })[0] || 'compass';
-        if (isLive()) showPane(cur);
-        renderGhostUi();
-    }
-
-    /* ---------------- Saved rides ---------------- */
-    var SRC = { ride: 'gefahren', sim: 'Simulation', gpx: 'GPX', plan: 'Plan' };
-    var detailId = null, pickMode = null;
 
     function upChip(r) {
         if (!LigaSync.eligible(r) || !LigaApi.account()) return '';
         var s = LigaSync.status(r.id);
         if (!s) return '';
-        if (s.state === 'ok') return '<span class="rchip ok">' + T('Liga ✓') + '</span>';
-        if (s.state === 'wait') return '<span class="rchip">' + T('Liga wartet') + '</span>';
-        return '<span class="rchip bad">' + T('Liga abgelehnt') + '</span>';
+        if (s.state === 'ok') return '<small class="rchip">' + T('in der Liga') + '</small>';
+        if (s.state === 'wait') return '<small class="rchip">' + T('Liga wartet auf Netz') + '</small>';
+        return '<small class="rchip">' + T('von der Liga abgelehnt') + '</small>';
     }
 
     function renderRides() {
-        var l = Rides.list();
+        var l = shownRides(), now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), sum = 0;
+        l.forEach(function (r) { if (r.start >= m0 && r.src !== 'plan') sum += r.dist; });
+        $('ridesTitle').textContent = I18n.num(sum / 1000, sum && sum < 10000 ? 1 : 0) + ' km';
+        $('ridesSub').textContent = T('im {m}', { m: now.toLocaleDateString(I18n.locale(), { month: 'long' }) }) + ', ' + (l.length === 1 ? T('1 Fahrt insgesamt') : T('{n} Fahrten insgesamt', { n: l.length }));
         $('rideList').innerHTML = l.map(function (r) {
-            var isG = ghost && ghost.rec.id === r.id, isR = plan && plan.id === r.id;
-            return '<div class="ride" data-id="' + r.id + '" role="button" tabindex="0">' +
-                '<div class="rt"><b>' + UI.escapeHtml(r.name) + '</b>' +
-                '<span class="rm">' + UI.fmtDist(r.dist) + ' · ' + UI.fmtDur(r.dur) + ' · ' +
-                T(SRC[r.src] || r.src) + '</span></div>' +
-                '<div class="rb">' + (isG ? '<span class="rchip on">' + T('Ghost') + '</span>' : '') + (isR ? '<span class="rchip on">' + T('Route') + '</span>' : '') +
-                upChip(r) + '<span class="rgo" aria-hidden="true">›</span></div></div>';
-        }).join('') || '<div class="empty">' + T('Noch nichts gespeichert. Jede beendete Ausfahrt und Simulation wird automatisch hier abgelegt.') + '</div>';
-        if (l.length) {
-            $('rideList').insertAdjacentHTML('beforeend', '<div class="note">' +
-                (l.length === 1 ? T('1 Ausfahrt, rund {kb} KB – nur auf diesem Gerät. Der Browser kann sie löschen; „GPX“ sichert sie.', { kb: Rides.usage() })
-                                : T('{n} Ausfahrten, rund {kb} KB – nur auf diesem Gerät. Der Browser kann sie löschen; „GPX“ sichert sie.', { n: l.length, kb: Rides.usage() })) + '</div>');
-        }
+            return '<button class="ride" data-id="' + r.id + '">' + RouteMap.glyph(shape(r.id).pts) + '<span class="rt"><b>' + UI.escapeHtml(r.name) + '</b><small>' + when(r) + '</small>' + upChip(r) + '</span>' +
+                   '<span class="rk num">' + UI.km(r.dist) + '<small> km</small></span></button>';
+        }).join('') || '<div class="empty">' + T('Noch nichts gefahren. Jede beendete Ausfahrt landet hier.') + '</div>';
+        drawRidesMap();
+        syncOldSims();
     }
-
-    /* Details of one ride: every action in one place */
-    function openRide(id) {
-        var r = Rides.list().filter(function (x) { return x.id === id; })[0];
-        if (!r) { $('rideOverlay').hidden = true; detailId = null; return; }
-        detailId = id;
-        var isG = ghost && ghost.rec.id === id, isR = plan && plan.id === id, real = r.src !== 'plan';
-        $('rideTitle').textContent = r.name;
-        $('rideMeta').textContent = UI.fmtDist(r.dist) + ' · ' + UI.fmtDur(r.dur) + ' · ' + T(SRC[r.src] || r.src);
-        var acts = [];
-        if (real) acts.push('<button class="btn go wide" data-act="sum">' + T('Bilanz ansehen') + '</button><button class="btn wide" data-act="replay">' + T('Replay der Gruppe') + '</button>');
-        acts.push('<button class="btn' + (isG ? ' on' : '') + '" data-act="ghost">' + (isG ? T('Ghost entfernen') : T('Als Ghost fahren')) + '</button>' +
-                  '<button class="btn' + (isR ? ' on' : '') + '" data-act="route">' + (isR ? T('Route entfernen') : T('Als Route zeigen')) + '</button>');
-        acts.push('<button class="btn" data-act="gpx">' + T('Als GPX sichern') + '</button>');
-        if (LigaSync.eligible(r) && LigaApi.account()) {
-            var s = LigaSync.status(id);
-            acts.push('<button class="btn" data-act="liga">' + (s && s.state === 'ok' ? T('In der Liga teilen …') : T('Liga-Upload …')) + '</button>');
-        }
-        acts.push('<button class="btn danger wide" data-act="del">' + T('Löschen') + '</button>');
-        $('rideActs').innerHTML = '<div class="actgrid">' + acts.join('') + '</div>';
-        $('rideOverlay').hidden = false;
+    /* All routes on one map. A holiday far away must not shrink home to a dot: the map shows the
+       region where most rides started. */
+    function drawRidesMap() {
+        var l = shownRides().slice(0, 60).map(function (r) { return shape(r.id).pts; }).filter(function (p) { return p.length > 1; });
+        var best = [];
+        l.forEach(function (a) { var near = l.filter(function (b) { return Geo.distance(a[0][0], a[0][1], b[0][0], b[0][1]) < 40000; }); if (near.length > best.length) best = near; });
+        $('ridesMap').hidden = !best.length;
+        if (best.length) RouteMap.draw($('ridesMap'), { pad: [22, 26, 22], lines: best.map(function (p) { return { pts: p, cls: 'all' }; }) });
     }
-
-    function rideAct(act) {
-        var id = detailId; if (!id) return;
-        var close = function () { $('rideOverlay').hidden = true; detailId = null; };
-        if (act === 'ghost') { if (ghost && ghost.rec.id === id) dropGhost(); else armGhost(id); close(); }
-        else if (act === 'route') {
-            if (plan && plan.id === id) clearPlan(); else setPlan(id);
-            renderRides(); liveMap.sync(); liveMap.draw(); close();
-        }
-        else if (act === 'replay') { close(); ReplayUI.open(id); }
-        else if (act === 'sum') { close(); openSummary(id); }
-        else if (act === 'gpx') { exportRide(id); close(); }
-        else if (act === 'liga') { close(); LigaUI.showRide(id); showView('liga'); }
-        else if (act === 'del') {
-            if (!confirm(T('Diese Ausfahrt löschen?'))) return;
-            if (ghost && ghost.rec.id === id) dropGhost();
-            if (plan && plan.id === id) { clearPlan(); liveMap.sync(); }
-            var gone = Rides.list().filter(function (x) { return x.id === id; })[0];
-            Rides.remove(id);
-            if (gone) Segments.forgetRide(id, gone.src);
-            SegUI.refresh(); renderRides(); close();
-        }
-    }
-
-    /* Choose a ride for the ghost or the route (from the ride tab) */
-    function openPick(mode) {
-        pickMode = mode;
-        $('pickTitle').textContent = mode === 'ghost' ? T('Ghost wählen') : T('Route wählen');
-        var l = Rides.list();
-        $('pickList').innerHTML = l.map(function (r) {
-            return '<button class="pickrow" data-id="' + r.id + '">' + UI.escapeHtml(r.name) + '<span>' + UI.fmtDist(r.dist) + ' · ' + UI.fmtDur(r.dur) + ' · ' + T(SRC[r.src] || r.src) + '</span></button>';
-        }).join('') || '<div class="empty">' + T('Noch keine Fahrt gespeichert. Unter „Fahrten“ lässt sich eine GPX-Datei oder ein Trainingsplan importieren.') + '</div>';
-        $('pickOverlay').hidden = false;
-    }
+    function oldSims() { return Rides.list().filter(function (r) { return r.src === 'sim'; }); }
+    function syncOldSims() { var n = oldSims().length; $('btnOldSims').hidden = !n; $('btnOldSims').textContent = T('Alte Simulationen löschen ({n})', { n: n }); }
 
     function exportRide(id) {
         var rec = Rides.get(id);
@@ -838,7 +696,7 @@
                 if (typeof plan.gpx === 'string') {
                     route = Rides.parseGpx(plan.gpx).pts;
                 } else {
-                    var last = Rides.list()[0];
+                    var last = shownRides()[0];
                     if (!last) throw new Error(T('Der Plan hat keine Strecke. Erst eine GPX-Route importieren oder eine Fahrt aufzeichnen.'));
                     if (!confirm(T('Der Plan enthält keine Strecke. Als Strecke wird „{name}“ verwendet. Weiter?', { name: last.name }))) return;
                     route = Rides.unpack(Rides.get(last.id));
@@ -851,7 +709,7 @@
                 if (g.timed) {
                     use = g.pts.filter(function (q) { return q.t !== null; });
                 } else {
-                    var v = parseFloat((prompt(T('Die Datei hat keine Zeitstempel. Mit welchem Tempo (km/h) soll der Ghost fahren?'), '25') || '').replace(',', '.'));
+                    var v = parseFloat((prompt(T('Die Datei hat keine Zeitstempel. Mit welchem Tempo (km/h) willst du sie fahren?'), '25') || '').replace(',', '.'));
                     if (!(v > 0)) return;
                     use = Rides.withPace(g.pts, v);
                     name += ' @ ' + v + ' km/h';
@@ -859,32 +717,75 @@
                 res = Rides.save({ src: 'gpx', pts: use, name: name });
             }
         } catch (e) { setRideMsg(e.message || String(e)); return; }
-        setRideMsg(res.ok ? T('„{name}“ importiert – {d}, {t}.', { name: res.rec.name, d: UI.fmtDist(res.rec.dist), t: UI.fmtDur(res.rec.dur) }) : res.err);
-        renderRides();
+        setRideMsg(res.ok ? T('„{name}“ geladen, {d}.', { name: res.rec.name, d: UI.fmtDist(res.rec.dist) }) : res.err);
+        if (res.ok && isView('route')) setPlan(res.rec.id);          // loaded while choosing a route: then it is meant
+        ridesChanged();
         if (res.ok && res.rec.src === 'gpx') { analyseRide(res.rec); LigaSync.rideSaved(res.rec); }   // segments/records and league from old rides
     }
 
-    /* ---------------- Tabs ---------------- */
-    var VIEWS = ['ride', 'rides', 'liga', 'more'];
+    /* ---------------- Pages ----------------
+       There is no tab bar: home is the start, every other page is opened from there and closed
+       again. The phone's back button does the same; during a ride it asks before ending. */
+    var VIEWS = ['ride', 'lobby', 'route', 'rides', 'liga', 'more'];
     function isView(v) { return $('v-' + v).classList.contains('active'); }
-    /* Is this pane of the live screen visible right now? (the drawing loops depend on it) */
     function isPane(p) { return isView('ride') && isLive() && $('lv-' + p).classList.contains('active'); }
 
-    function showView(v) {
+    function showView(v, back) {
         VIEWS.forEach(function (x) { $('v-' + x).classList.toggle('active', x === v); });
-        document.querySelectorAll('nav button').forEach(function (b) {
-            b.classList.toggle('on', b.dataset.v === v);
-        });
-        if (v === 'ride')  {
-            if (isLive()) showPane(PANES.filter(function (x) { return $('lv-' + x).classList.contains('active'); })[0]);
-            LigaUI.tachoTick();
-        }
-        if (v === 'rides') { renderRides(); SegUI.refresh(); }
-        if (v === 'liga')  { LigaUI.opened(); }
-        if (v === 'more')  { LigaUI.accountOpened(); }
+        $('v-' + v).scrollTop = 0; document.body.dataset.view = v;
+        if (v !== 'lobby' && v !== 'route') leaveLobby();
+        setRideMsg(''); syncChrome();
+        if (v === 'ride')  { if (!isLive()) renderHome(); LigaUI.tachoTick(); }
+        if (v === 'lobby') openLobby();
+        if (v === 'route') renderRouteUi();
+        if (v === 'rides') { showSub('rides'); renderRides(); SegUI.refresh(); }
+        if (v === 'liga')  LigaUI.opened();
+        if (v === 'more')  LigaUI.accountOpened();
+        if (!back) nav(v === 'ride' && !isLive() ? 'home' : 'page');
     }
 
-    /* ---------------- Download ---------------- */
+    /* One extra entry in the history while anything but home is open: back closes it */
+    function nav(where) {
+        var deep = !!(history.state && history.state.gr);
+        if (where === 'page' && !deep) history.pushState({ gr: 1 }, '');
+    }
+    window.addEventListener('popstate', function () {
+        if (history.state && history.state.gr) return;
+        if (!$('replay').hidden) { ReplayUI.close(); nav('page'); return; }
+        if (!$('msgPanel').hidden) { $('msgPanel').hidden = true; nav('page'); return; }
+        if (!$('sumOverlay').hidden) { closeSummary(); if (!isView('ride')) nav('page'); return; }
+        if (isLive() && isView('ride')) { nav('page'); $('btnStop').click(); return; }
+        if (isView('route')) { showView('lobby', true); nav('page'); return; }
+        showView('ride', true);
+    });
+
+    /* Live screen: group or map */
+    function showPane(name) {
+        name = name === 'map' ? 'map' : 'group';
+        ['group', 'map'].forEach(function (x) { $('lv-' + x).classList.toggle('active', x === name); });
+        document.querySelectorAll('[data-lv]').forEach(function (b) { var on = b.dataset.lv === name; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        render();
+        if (name === 'map') { liveMap.sync(); liveMap.ensureLoop(); }
+    }
+    function setLive() {
+        $('v-ride').classList.toggle('is-live', isLive());
+        document.body.classList.toggle('riding', isLive());
+        if (isLive()) showPane('group');
+        syncChrome();
+    }
+    /* The phone's own status bar takes the colour of the page */
+    function syncChrome() {
+        document.body.classList.toggle('climb', climbing && isLive());
+        Theme.chrome(climbing && isView('ride') && $('sumOverlay').hidden ? '#f2263f' : null);
+    }
+
+    /* Sub-pages of "Rides": rides / segments / records */
+    function showSub(name) {
+        ['rides', 'seg', 'rec'].forEach(function (x) { $('sub-' + x).hidden = x !== name; });
+        document.querySelectorAll('[data-sub]').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === name); });
+        if (name !== 'rides') SegUI.refresh();
+    }
+
     function download(name, text, mime) {
         var b = new Blob([text], { type: mime || 'application/octet-stream' });
         var u = URL.createObjectURL(b);
@@ -896,302 +797,145 @@
 
     /* ---------------- Controls ---------------- */
     function wire() {
-        document.querySelectorAll('nav button').forEach(function (b) {
-            b.addEventListener('click', function () { showView(b.dataset.v); });
-        });
-
-        $('inName').addEventListener('change', function () {
-            me.name = (this.value || '').trim().slice(0, 14) || me.name;
-            this.value = me.name;
-            store('rname', me.name);
-            if (an.riders[me.id]) an.riders[me.id].name = me.name;
-            syncMeChip();
-            sendMine();
-            LigaUI.profileChanged();
-        });
-
-        // Symbol: fixed choice, nothing is typed. "–" = none.
-        var ep = $('emojiPick');
-        function drawEmojiPick() {
-            ep.innerHTML = '<button data-e="-1" class="' + (me.emoji === null ? 'sel' : '') + '" aria-label="' + T('Kein Symbol') + '">–</button>' +
-                UI.EMOJIS.map(function (e, i) {
-                    return '<button data-e="' + i + '" class="' + (me.emoji === i ? 'sel' : '') + '" aria-label="' + T('Symbol {n}', { n: i + 1 }) + '">' + Emo.img(e) + '</button>';
-                }).join('');
-        }
-        drawEmojiPick();
-        // Language: the button switches, everything dynamic is redrawn
-        function syncLangBtn() { $('btnLang').textContent = I18n.lang() === 'de' ? 'Sprache: Deutsch – auf English umstellen' : 'Language: English – switch to German'; }
-        $('btnLang').addEventListener('click', function () { I18n.set(I18n.lang() === 'de' ? 'en' : 'de'); });
-        I18n.onChange(function () { syncLangBtn(); drawEmojiPick(); relang(); });
-        syncLangBtn();
-        ep.addEventListener('click', function (e) {
-            var b = e.target.closest('button');
+        document.addEventListener('click', function (e) {
+            var b = e.target.closest && e.target.closest('[data-go],[data-start],[data-import],[data-lv],[data-sub],[data-share]');
             if (!b) return;
-            var i = parseInt(b.dataset.e, 10);
-            me.emoji = i < 0 ? null : UI.validEmoji(i);
-            store('remoji', me.emoji === null ? '' : String(me.emoji));
-            if (an.riders[me.id]) an.riders[me.id].emoji = me.emoji;
-            drawEmojiPick(); syncMeChip();
-            sendMine();                                   // the others see it at the next beat
-            LigaUI.profileChanged();
+            if (b.hasAttribute('data-start')) showView('lobby');
+            else if (b.hasAttribute('data-import')) $('fileImport').click();
+            else if (b.hasAttribute('data-share')) shareInvite(b);
+            else if (b.dataset.go) showView(b.dataset.go);
+            else if (b.dataset.lv) showPane(b.dataset.lv);
+            else showSub(b.dataset.sub);
         });
 
-        var sw = $('swatches');
-        UI.COLORS.forEach(function (c, i) {
-            var b = document.createElement('button');
-            b.className = 'sw' + (i === me.colorIdx ? ' sel' : '');
-            b.style.background = c;
-            b.addEventListener('click', function () {
-                me.colorIdx = i; store('rcol', String(i));
-                sw.querySelectorAll('.sw').forEach(function (x, j) {
-                    x.classList.toggle('sel', j === i);
-                });
-                if (an.riders[me.id]) an.riders[me.id].color = myColor();
-                sendMine();
-                LigaUI.profileChanged();
-            });
-            sw.appendChild(b);
-        });
+        // Home, invitation
+        function openHomeRide() { if ($('homeMap').dataset.id) openSummary($('homeMap').dataset.id); }
+        $('homeMap').addEventListener('click', openHomeRide);
+        $('homeMap').addEventListener('keydown', function (e) { if (e.key === 'Enter') openHomeRide(); });
+        $('btnJoin').addEventListener('click', doJoin);
+        $('joinName').addEventListener('input', drawJoin);
+        $('joinName').addEventListener('keydown', function (e) { if (e.key === 'Enter') doJoin(); });
 
-        /* Start MUST come from a user gesture: iOS only releases the
-           compass that way, and Wake Lock as well. */
-        $('btnStart').addEventListener('click', async function () {
-            if (running) return;
-            if (sim) simStop();
-            myTrack = []; coffeeStamps = []; Recorder.reset(me.id);      // every ride is recorded individually
-            SegUI.startLive('real'); SegUI.setWorld('real');
-            armGhostAgain();
-            running = true;
-            setLive();
-            showView('ride');
-
-            await Sensors.startCompass();
-            Sensors.keepAwake(true);
-            var ok = Sensors.startGps(onFix, function (msg) {
-                UI.renderNet('off', UI.escapeHtml(msg));
-            });
-            if (!ok) netStatus('off', 'Kein GPS verfügbar');
-            startNet();
-        });
-
-        /* Ending is a tap plus a confirmation: a stray touch on the bike must not close the ride. */
-        function stopRide() {
-            running = false;
-            Sensors.stopGps(); Sensors.keepAwake(false); Net.stop();
-            finishRecording('ride');
-            SegUI.stopLive();
-            armGhostAgain();          // ghost waits at the start again
-            setLive();
-            netStatus('off', 'gestoppt');
-            showView('ride');
-        }
-        $('btnStop').addEventListener('click', function () {
-            if (sim) { simStop(); return; }
-            if (!confirm(T('Ausfahrt beenden? Sie wird gespeichert.'))) return;
-            stopRide();
-        });
-
-        /* Invite: the same two actions on the ready screen and below the rider list */
-        async function shareInvite(btn) {
-            var url = shareLink();
-            try {
-                if (navigator.share) {
-                    await navigator.share({ title: 'Gruppenausfahrt', url: url });
-                    return;
-                }
-            } catch (e) { /* cancelled */ }
-            try {
-                await navigator.clipboard.writeText(url);
-                var old = btn.textContent;
-                btn.textContent = T('Link kopiert');
-                setTimeout(function () { btn.textContent = old; }, 1800);
-            } catch (e) {
-                prompt(T('Diesen Link weitergeben:'), url);
-            }
-        }
+        // Meeting point, route
+        $('btnStart').addEventListener('click', startRide);
         $('btnShare').addEventListener('click', function () { shareInvite(this); });
-        $('riderList').addEventListener('click', function (e) {
-            var b = e.target.closest('[data-share]'); if (!b) return;
-            if (b.dataset.share === 'qr') showQr(); else shareInvite(b);
-        });
+        $('btnQr').addEventListener('click', function () { qrInto('qrBox'); $('qrOverlay').hidden = false; });
+        $('btnQrClose').addEventListener('click', function () { $('qrOverlay').hidden = true; });
+        $('routeList').addEventListener('click', function (e) { var b = e.target.closest('.rpick'); if (!b) return; var y = this.scrollTop; if (b.dataset.id) setPlan(b.dataset.id); else clearPlan(); this.scrollTop = y; });
+        $('btnRace').addEventListener('click', function () { store('race', wantsRace() ? '0' : '1'); syncRace(); renderRouteUi(); });
+        $('ghostPace').addEventListener('change', function () { store('gpace', this.value); syncRace(); });
 
-        $('btnSim').addEventListener('click', function () { if (!sim) simStart(); });
+        // Live
+        $('btnStop').addEventListener('click', function () { if (sim) simStop(); else $('endOverlay').hidden = false; });
+        $('endYes').addEventListener('click', function () { $('endOverlay').hidden = true; if (running) stopRide(); });
+        $('endNo').addEventListener('click', function () { $('endOverlay').hidden = true; });
+        ['endOverlay', 'qrOverlay'].forEach(function (id) { $(id).addEventListener('click', function (e) { if (e.target === this) this.hidden = true; }); });
+        $('btnSim').addEventListener('click', simStart); $('btnDemo').addEventListener('click', simStart);
         $('btnSimAttack').addEventListener('click', function () { if (sim) { sim.attack(); syncSimBar(); } });
-        $('simLess').addEventListener('click', function () {
-            if (sim) { sim.effort = Math.max(0.5, Math.round((sim.effort - 0.1) * 10) / 10); syncSimBar(); } });
-        $('simMore').addEventListener('click', function () {
-            if (sim) { sim.effort = Math.min(1.6, Math.round((sim.effort + 0.1) * 10) / 10); syncSimBar(); } });
-        document.querySelectorAll('#simbar [data-warp]').forEach(function (b) {
-            b.addEventListener('click', function () { simWarp = +b.dataset.warp; syncSimBar(); });
-        });
+        document.querySelectorAll('#simbar [data-warp]').forEach(function (b) { b.addEventListener('click', function () { simWarp = +b.dataset.warp; syncSimBar(); }); });
 
         ReplayUI.wire(); SegUI.init();
         LigaUI.init({
-            me: function () { return { name: me.name, emoji: me.emoji, color: myColor() }; },
-            live: function () { return running && !sim && myTrack.length > 1 ? { dist: Rides.distanceOf(myTrack), moving: Track.movingMs(myTrack) } : null; },
-            showView: showView,
-            ridesChanged: function () { renderRides(); }
+            me: function () { return { name: me.name, emoji: null, color: null }; },
+            live: function () { return running && myTrack.length > 1 ? { dist: Rides.distanceOf(myTrack), moving: Track.movingMs(myTrack) } : null; },
+            showView: showView, ridesChanged: ridesChanged, homeChanged: renderHome
+        });
+        Lobby.init({
+            me: function () { return me; },
+            pos: function () { return myFix ? { lat: myFix.coords.latitude, lon: myFix.coords.longitude } : null; },
+            send: function (m) { return key ? Crypt.seal(key, m).then(Net.publish) : null; }
         });
         Msg.init({
             send: sendMsgWire,
             meId: function () { return me.id; }, meName: function () { return me.name; },
+            gap: function (id) { var a = an.riders[id], b = an.riders[me.id]; return a && b && a.s !== null && b.s !== null ? a.s - b.s : null; },
+            showMap: function () { if (isLive()) { showView('ride'); showPane('map'); } },
             log: function (id, name, code, t) {
                 an._event(t, 'msg', { id: id, q: code, name: name });
                 if (id === me.id && code === 'coffee' && running) coffeeStamps.push(t);
             }
         });
-        $('sumClose').addEventListener('click', function () { $('sumOverlay').hidden = true; });
-        $('sumOverlay').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
-        $('sumShare').addEventListener('click', function () {
-            if (!sumData) return;
-            $('sumMsg').textContent = T('Bild wird erzeugt …');
-            Summary.share(sumData).then(function () { $('sumMsg').textContent = ''; },
-                                        function (e) { $('sumMsg').textContent = T('Teilen nicht möglich: {e}', { e: e && e.message || e }); });
-        });
-        document.querySelectorAll('[data-sub]').forEach(function (b) {
-            b.addEventListener('click', function () { showSub(b.dataset.sub); });
-        });
-        document.querySelectorAll('[data-lv]').forEach(function (b) {
-            b.addEventListener('click', function () { showPane(b.dataset.lv); });
-        });
-        $('meChip').addEventListener('click', function () { showView('more'); });
-        $('rideList').addEventListener('click', function (e) {
-            var r = e.target.closest('.ride'); if (r) openRide(r.dataset.id);
-        });
-        $('rideList').addEventListener('keydown', function (e) {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            var r = e.target.closest('.ride'); if (r) { e.preventDefault(); openRide(r.dataset.id); }
-        });
-        $('rideActs').addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (b) rideAct(b.dataset.act); });
-        function closeOverlay(id) { $(id).hidden = true; }
-        $('rideClose').addEventListener('click', function () { closeOverlay('rideOverlay'); detailId = null; });
-        $('rideOverlay').addEventListener('click', function (e) { if (e.target === this) { this.hidden = true; detailId = null; } });
-        $('pickClose').addEventListener('click', function () { closeOverlay('pickOverlay'); pickMode = null; });
-        $('pickOverlay').addEventListener('click', function (e) { if (e.target === this) { this.hidden = true; pickMode = null; } });
-        $('pickList').addEventListener('click', function (e) {
-            var b = e.target.closest('.pickrow'); if (!b) return;
-            if (pickMode === 'ghost') armGhost(b.dataset.id); else { setPlan(b.dataset.id); renderRides(); liveMap.sync(); liveMap.draw(); }
-            $('pickOverlay').hidden = true; pickMode = null;
-        });
-        $('btnGhostPick').addEventListener('click', function () { openPick('ghost'); });
-        $('btnRoutePick').addEventListener('click', function () { openPick('route'); });
-        $('btnRouteOff').addEventListener('click', function () { clearPlan(); renderRides(); liveMap.sync(); liveMap.draw(); });
-        document.querySelectorAll('[data-pm]').forEach(function (b) {
-            b.addEventListener('click', function () { profMode = b.dataset.pm; store('profmode', profMode); syncProfMode(); renderProfiles(); });
-        });
-        $('mapProfBtn').addEventListener('click', function () {
-            var hide = !$('mapProf').hidden;
-            $('mapProf').hidden = hide;
-            this.classList.toggle('on', !hide); this.setAttribute('aria-pressed', hide ? 'false' : 'true');
-            store('mapprof', hide ? '0' : '1');
-            renderProfiles(); liveMap.draw();
-        });
-        $('btnGhostNow').addEventListener('click', startGhostNow);
-        $('btnGhostOff').addEventListener('click', dropGhost);
-        $('ghostPace').addEventListener('change', function () {
-            store('gpace', this.value);
-            if (ghost && ghost.state === 'armed') ghost.g = Ghost.make(ghost.rec, ghostFactor());
-        });
-        $('btnImport').addEventListener('click', function () { $('fileImport').click(); });
-        $('fileImport').addEventListener('change', function () {
-            var f = this.files && this.files[0];
-            this.value = '';
-            if (f) importFile(f);
-        });
 
-        $('btnQr').addEventListener('click', showQr);
-        $('btnQrClose').addEventListener('click', function () { $('qrOverlay').hidden = true; });
-        $('qrOverlay').addEventListener('click', function (e) {
-            if (e.target === this) this.hidden = true;      // a click next to the map closes it
-        });
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') $('qrOverlay').hidden = true;
-        });
+        // Rides, page of a ride
+        $('rideList').addEventListener('click', function (e) { var r = e.target.closest('.ride'); if (r) openSummary(r.dataset.id); });
+        $('sumClose').addEventListener('click', closeSummary);
+        $('sumActs').addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (b) sumAct(b.dataset.act); });
+        $('fileImport').addEventListener('change', function () { var f = this.files && this.files[0]; this.value = ''; if (f) importFile(f); });
 
+        // Profile
+        $('inName').addEventListener('change', function () { setName((this.value || '').trim().slice(0, 14)); });
+        function sync() {
+            document.querySelectorAll('[data-th]').forEach(function (b) { b.classList.toggle('on', b.dataset.th === Theme.choice()); });
+            document.querySelectorAll('[data-lang]').forEach(function (b) { b.classList.toggle('on', b.dataset.lang === I18n.lang()); });
+            $('btnTiles').setAttribute('aria-pressed', Tiles.on() ? 'true' : 'false');
+        }
+        $('btnTheme').addEventListener('click', function (e) { var b = e.target.closest('[data-th]'); if (b) { Theme.set(b.dataset.th); sync(); } });
+        $('btnLang').addEventListener('click', function (e) { var b = e.target.closest('[data-lang]'); if (b) I18n.set(b.dataset.lang); });
+        $('btnTiles').addEventListener('click', function () { if (Tiles.on()) Tiles.set(false); else Tiles.ask(); });
+        I18n.onChange(function () { sync(); relang(); });
+        Tiles.onChange(function () { sync(); redraw(); });
+        sync();
 
         $('btnNewRoom').addEventListener('click', function () {
-            if (!confirm(T('Neue Gruppe öffnen? Der alte Link funktioniert dann nicht mehr für dich, und die bisherige Auswertung wird verworfen.'))) return;
-            location.hash = 'k=' + Crypt.newSecret();
-            location.reload();
+            if (!confirm(T('Neue Gruppe öffnen? Der alte Link gilt dann nicht mehr für dich.'))) return;
+            var k = Crypt.newSecret();
+            Crypt.roomId(k).then(function (id) { rememberRoom(id); location.hash = 'k=' + k; location.reload(); });     // your own group: no invitation screen
         });
-
-        $('btnTheme').addEventListener('click', function () {
-            var sun = document.documentElement.getAttribute('data-theme') === 'sun';
-            document.documentElement.setAttribute('data-theme', sun ? 'dark' : 'sun');
-            store('theme', sun ? 'dark' : 'sun');
-            var mt = document.querySelector('meta[name=theme-color]');
-            if (mt) mt.setAttribute('content', sun ? '#0d1214' : '#eceff1');
-        });
-
         $('btnExport').addEventListener('click', function () {
-            var s = an.summary();
-            s.myId = me.id;
-            download('gruppenausfahrt_' + new Date().toISOString().slice(0, 16)
-                        .replace(/[-:T]/g, '') + '.json',
-                     JSON.stringify(s, null, 2), 'application/json');
+            var s = an.summary(); s.myId = me.id;
+            download('gruppenausfahrt_' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.json', JSON.stringify(s, null, 2), 'application/json');
         });
-
-        $('btnGpx').addEventListener('click', function () {
-            if (!myTrack.length) { alert(T('Noch keine eigene Spur aufgezeichnet.')); return; }
-            download('spur_' + new Date().toISOString().slice(0, 10) + '.gpx',
-                     Rides.gpx('Gruppenausfahrt ' + new Date(myTrack[0].t).toISOString().slice(0, 10), myTrack),
-                     'application/gpx+xml');
+        $('btnOldSims').addEventListener('click', function () {
+            if (!confirm(T('Alle gespeicherten Simulationen löschen? Deine Fahrten bleiben.'))) return;
+            oldSims().forEach(function (r) { Rides.remove(r.id); Segments.forgetRide(r.id, 'sim'); });
+            syncOldSims();
         });
-
         $('btnRelay').addEventListener('click', function () {
             var v = ($('inRelay').value || '').trim();
-            if (v && !/^wss:\/\//.test(v)) {
-                alert(T('Der Relay muss mit wss:// beginnen (verschlüsseltes WebSocket).'));
-                return;
-            }
+            if (v && !/^wss:\/\//.test(v)) { alert(T('Der Relay muss mit wss:// beginnen (verschlüsseltes WebSocket).')); return; }
             if (v) store('relay', v); else { try { localStorage.removeItem('relay'); } catch (e) {} }
             location.reload();
         });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('qrOverlay').hidden = true; $('msgPanel').hidden = true; } });
+        window.addEventListener('resize', redraw);
+    }
+
+    /* Size or street map changed: draw the still maps again */
+    function redraw() {
+        renderHome();
+        if (isView('rides')) drawRidesMap();
+        if (Lobby.isOpen()) Lobby.render();
+        if (!$('sumOverlay').hidden && sumData) Summary.mount(sumData);
+        if (!$('joinView').hidden) drawJoin();
     }
 
     /* ---------------- Start ---------------- */
     window.addEventListener('load', async function () {
-        var th = store('theme');
-        if (th) document.documentElement.setAttribute('data-theme', th);
-
+        if (history.state && history.state.gr) history.replaceState(null, '');       // reloaded on a page: begin at home
         initIdentity();
         liveMap = MapCtl.mount($('liveMap'), {
-            prefix: 'map', persist: true, extras: [{ id: 'ProfBtn', label: 'Profil' }],
+            prefix: 'map', simple: true, padTop: 170, padBot: 100, padX: 70,
             isActive: function () { return isPane('map'); },
             hasRoute: function () { return !!plan; },
             getData: function () {
                 if (!lastMap) return null;
-                return { route: route, riders: lastMap.ord, meId: me.id, climbs: an.climbs,
-                         heading: lastMap.heading, overlay: plan ? plan.overlay : null };
+                return { route: route, riders: lastMap.ord, meId: me.id, climbs: an.climbs, heading: lastMap.heading, overlay: plan ? plan.overlay : null };
             }
         });
         wire();
-        try {
-            await initRoom();
-        } catch (e) {
-            netStatus('off', 'Verschlüsselung nicht verfügbar – ist die Seite über https:// geladen?');
-        }
-        netStatus('off', 'bereit zum Start');
-        var gp = store('gpace');
-        if (gp) $('ghostPace').value = gp;
+        var gp = store('gpace'); if (gp) $('ghostPace').value = gp;
         recoverDraft();
+        try { await initRoom(); }
+        catch (e) { netStatus('err', 'Verschlüsselung nicht verfügbar. Ist die Seite über https:// geladen?'); }
         var pid = store('plan');
-        if (pid && Rides.get(pid)) setPlan(pid); else if (pid) clearPlan();
-        profMode = store('profmode') || null;
-        if (store('mapprof') === '1') { $('mapProf').hidden = false; $('mapProfBtn').classList.add('on'); $('mapProfBtn').setAttribute('aria-pressed', 'true'); }
-        syncProfMode();
-        renderRides(); renderGhostUi(); renderRouteUi(); syncMeChip(); liveMap.sync();
-        setInterval(function () {                        // ghost in real time (the simulation drives it itself)
-            if (running && !sim) ghostStep(Date.now(), Date.now());
-            renderGhostUi();
-        }, 1000);
+        if (pid && Rides.get(pid)) setPlan(pid); else renderRouteUi();
+        syncMe(); liveMap.sync();
+        setInterval(function () { if (running) ghostStep(Date.now()); }, 1000);
         setInterval(saveDraftNow, 60000);
         window.addEventListener('pagehide', saveDraftNow);
-        showSub('rides');
-        showPane(store('lpane'));
-        showView(LigaUI.hasInvite() ? 'liga' : 'ride');
+        showView(LigaUI.hasInvite() ? 'liga' : 'ride', !LigaUI.hasInvite());
         setInterval(render, RENDER_MS);
-        render();
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
         if (new URLSearchParams(location.search).has('sim')) simStart();
     });
 })();

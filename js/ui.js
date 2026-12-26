@@ -2,30 +2,33 @@
  * ui.js -- presentation
  * ============================================================
  * On the handlebars: a number you grasp at a glance at 30 km/h
- * is worth more than five you would have to read. Hence
- * large, tabular and without animation on the numbers.
+ * is worth more than five you would have to read. Hence one large
+ * number, the group as a line, and nothing else.
+ *
+ * Colours are not chosen by anybody: you are red, everybody else is
+ * ink. Who is who is said by the name next to the dot.
  * ============================================================ */
 
 var UI = (function () {
     'use strict';
 
-    /* Rider colours: distinguishable on both backgrounds and still
-       separable with red-green colour blindness (brightness varies too). */
-    var COLORS = ['#f2b01e', '#3fa9f5', '#ff6b52', '#8bc34a',
-                  '#b48ce8', '#26c6da', '#ec87b9', '#c9a227'];
-
-    /* Symbols to choose from. Only the NUMBER from this list goes over the wire (no text):
-       that way nobody can smuggle in arbitrary content, and the report stays tiny. The list
-       may only grow at the end -- otherwise older apps show a wrong symbol. All single
-       emoji characters (no zero-width-joiner sequences) that are rendered the same everywhere. */
-    var EMOJIS = ['🚴', '🦊', '🐻', '🐼', '🐯', '🦁', '🐸', '🐵', '🦄', '🐺', '🦅', '🐝',
-                  '🦉', '🐧', '🐢', '🐇', '🔥', '⚡', '⭐', '🍀', '🚀', '🍕', '☕', '🎸'];
-    function emojiOf(i) { return (typeof i === 'number' && i >= 0 && i < EMOJIS.length && i % 1 === 0) ? EMOJIS[i] : ''; }
-    function validEmoji(i) { return emojiOf(i) ? i : null; }
-
     function $(id) { return document.getElementById(id); }
     function kmh(ms) { return ms * 3.6; }
 
+    /* ---------------- Icons: one line weight, no emoji ---------------- */
+    var ICON = {
+        halt:   'M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7zM8.5 12h7',
+        wait:   'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2',
+        flat:   'M15 3.5a5.5 5.5 0 0 0-5 7.6L3.5 17.6 6.4 20.5l6.5-6.5a5.5 5.5 0 0 0 7.6-5l-3.3 2.2-2.8-2.8z',
+        danger: 'M12 4L3 20h18zM12 10v4.5M12 17v.01',
+        coffee: 'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10.5h2a2 2 0 0 1 0 4.5h-2M8.5 3v2.5M12.5 3v2.5',
+        slow:   'M4 7l8 6 8-6M4 13l8 6 8-6', fast: 'M4 17l8-6 8 6M4 11l8-6 8 6',
+        ok:     'M5 12.5l4.5 4.5L19 7.5', off: 'M4 4l16 16M5 12.5a10 10 0 0 1 4-2.3M12 18v.01M8.5 15.5a5 5 0 0 1 5-1',
+        arrow:  'M5 12h14M13 6l6 6-6 6', play: 'M8 5l11 7-11 7z', pause: 'M8 5v14M16 5v14'
+    };
+    function icon(k) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON[k] + '"/></svg>'; }
+
+    /* ---------------- Numbers and words ---------------- */
     function fmtDur(ms) {
         var s = Math.round(ms / 1000);
         var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
@@ -35,221 +38,111 @@ var UI = (function () {
     function fmtDist(m) {
         var a = Math.abs(m);
         if (a < 1000) return Math.round(m) + ' m';
-        return (m / 1000).toFixed(a < 10000 ? 2 : 1) + ' km';
+        return I18n.num(m / 1000, a < 10000 ? 1 : 0) + ' km';
     }
-    function clock(t) {
-        var d = new Date(t);
-        return String(d.getHours()).padStart(2, '0') + ':' +
-               String(d.getMinutes()).padStart(2, '0');
+    /* Riding time in the numbers of a ride: "48:12", from an hour on "2:08 h" */
+    function fmtHours(ms) { var m = Math.round(ms / 60000); return ms < 3600000 ? fmtDur(ms) : Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' h'; }
+    /* Kilometres of a ride, for the large number: "64", "6,4" */
+    function km(m) { return I18n.num(m / 1000, m < 10000 ? 1 : 0); }
+    function fmtSpeed(ms) { return String(Math.round(kmh(ms))); }
+    /* How many rode: "allein", "zu zweit", "zu dritt" ... */
+    function together(n) {
+        return [T('allein'), T('zu zweit'), T('zu dritt'), T('zu viert'), T('zu fünft'), T('zu sechst'), T('zu siebt'), T('zu acht')][Math.max(1, n) - 1] || T('{n} Leute', { n: n });
+    }
+    /* "Heute", "Gestern", "20. Dezember" */
+    function day(t) {
+        var d = new Date(t), now = new Date(), n = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+        if (n === 0) return T('Heute');
+        if (n === 1) return T('Gestern');
+        return d.toLocaleDateString(I18n.locale(), d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
     }
 
-    /* Distance -> radius on the dial.
-       Logarithmic, because the relevant distances range from 5 m (rear wheel)
-       to 500 m (dropped). With a linear scale everything below 50 m
-       would be one dot in the centre. */
-    function radiusFor(d) {
-        var R = 92, DMAX = 500, K = 30;
-        var v = Math.log(1 + d / K) / Math.log(1 + DMAX / K);
-        return Math.max(0, Math.min(1, v)) * R;
-    }
-
-    /* ---------------- Speedometer ---------------- */
-    function renderSpeed(speed, fresh) {
+    /* ---------------- The large number ----------------
+       Usually the speed; in a climb whose top is known the metres that are left. */
+    function renderBig(o) {
         var el = $('mySpeed');
-        if (speed === null) { el.textContent = '--'; el.classList.add('stale'); return; }
-        var v = kmh(speed);
-        el.textContent = v < 10 ? v.toFixed(1) : String(Math.round(v));
-        el.classList.toggle('stale', !fresh);
+        el.textContent = o.big; $('mapSpeed').textContent = o.big;
+        el.classList.toggle('stale', !!o.stale); el.classList.toggle('long', String(o.big).length > 2);
+        $('bigUnit').textContent = o.unit;
+        $('nowL').textContent = $('mapL').textContent = o.left || '';
+        $('nowR').textContent = $('mapR').textContent = o.right || '';
+        $('nowBar').hidden = o.part === null || o.part === undefined;
+        $('nowFill').style.width = Math.round(Math.max(0, Math.min(1, o.part || 0)) * 100) + '%';
     }
 
-    function renderRank(pos, total) {
-        $('myRank').textContent = pos ? pos + '.' : '–';
-        $('myRankLbl').textContent = total > 1 ? T('von {n}', { n: total }) : T('Position');
+    /* ---------------- The group ----------------
+       One line in riding order, the leader on top. The spacing grows with the gap but never falls
+       below one row, so it stays readable for two metres and for two hundred. Rows are kept per
+       rider: that way they glide when somebody overtakes. */
+    var ROW = 54, lineEl = null, rowEls = {}, touched = 0;
+
+    function rowHtml(r) {
+        var gap = '', word = false;
+        if (r.stale) { gap = T('kein Signal'); word = true; }
+        else if (r.me) gap = r.climb && r.speed !== null ? fmtSpeed(r.speed) + ' km/h' : '';
+        else if (r.gapM === null) { gap = r.speed === null ? '' : T('noch ohne Abstand'); word = true; }
+        else gap = Math.round(r.gapM) === 0 ? '0 m' : (r.gapM > 0 ? '+' : '−') + fmtDist(Math.abs(r.gapM));
+        return '<span class="rdotl"></span><span class="rname">' + escapeHtml(r.me ? T('Du') : r.name) + '</span><span class="rgap num' + (word ? ' word' : '') + '">' + gap + '</span>';
     }
 
-    /* ---------------- Compass ----------------
-       Track-up: your own direction of travel always points up, the
-       arrows of the others lie relative to it. That is right while
-       riding -- a north-fixed rose would first have to be converted. */
-    function renderCompass(me, peers, heading) {
-        var g = $('cPeers');
-        var parts = [];
-
-        $('cCenter').textContent = heading === null ? T('kein Kurs') : T('DU');
-
-        for (var i = 0; i < peers.length; i++) {
-            var p = peers[i];
-            if (p.dist === null || p.bearing === null) continue;
-
-            // Without an own heading it can only be drawn north-fixed
-            var rel = (heading === null) ? p.bearing : (p.bearing - heading);
-            var a = (rel - 90) * Math.PI / 180;      // -90: 0 degrees = up
-            var r = radiusFor(p.dist);
-            var x = Math.cos(a) * r, y = Math.sin(a) * r;
-
-            var op = p.stale ? 0.4 : 1;
-            parts.push('<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) +
-                       '" r="' + (p.emoji ? 8.5 : 7) + '" fill="' + p.color + '" opacity="' + op + '"></circle>');
-            if (p.emoji) {
-                // Symbol in the dot; front/back as a small triangle beside it so that it does not get lost
-                parts.push('<g opacity="' + op + '">' + Emo.svg(p.emoji, x, y, 13) + '</g>');
-                if (p.ahead !== null) {
-                    parts.push('<text x="' + (x + 11.5).toFixed(1) + '" y="' + (y + 2.6).toFixed(1) +
-                               '" text-anchor="middle" font-size="7" font-weight="700" fill="' + p.color +
-                               '" opacity="' + op + '">' + (p.ahead ? '▲' : '▼') + '</text>');
-                }
-            }
-            // Front/back comes from the arc length, not from the bearing --
-            // in a bend somebody lies to the side and is still in front.
-            else if (p.ahead !== null) {
-                parts.push('<text x="' + x.toFixed(1) + '" y="' + (y + 2.6).toFixed(1) +
-                           '" text-anchor="middle" font-size="8" font-weight="700" ' +
-                           'fill="rgba(0,0,0,.72)">' + (p.ahead ? '▲' : '▼') +
-                           '</text>');
-            }
-            parts.push('<text x="' + x.toFixed(1) + '" y="' + (y - 10).toFixed(1) +
-                       '" text-anchor="middle" font-size="7.5" fill="' + p.color +
-                       '" opacity="' + op + '">' + escapeHtml(p.short) + '</text>');
-        }
-        g.innerHTML = parts.join('');
-    }
-
-    /* ---------------- Rider list ---------------- */
     function renderRiders(rows) {
-        var out = [];
-        for (var i = 0; i < rows.length; i++) {
-            var r = rows[i];
-            var tags = '';
-            if (r.me) tags += '<span class="tag">' + T('DU') + '</span>';
-            if (r.ghost) tags += '<span class="tag ghost">' + T('GHOST') + '</span>';
-            if (r.dropped) tags += '<span class="tag drop">' + T('ABGERISSEN') + '</span>';
-            else if (r.stale) tags += '<span class="tag stale">' + T('KEIN SIGNAL') + '</span>';
-
-            var gap = '';
-            if (r.me) {
-                gap = '<i>&nbsp;</i>';
-            } else if (r.gapM === null) {
-                gap = '<i>' + T('ohne Bezug') + '</i>';
-            } else {
-                var sign = r.gapM > 0 ? '+' : '−';
-                gap = sign + fmtDist(Math.abs(r.gapM)) +
-                      '<i>' + (r.gapS === null ? '' :
-                               sign + Math.round(Math.abs(r.gapS)) + ' s') + '</i>';
-            }
-
-            out.push(
-                '<div class="rrow' + (r.me ? ' me' : '') + (r.stale ? ' gone' : '') + '">' +
-                  '<div class="rbar"></div>' +
-                  (r.emoji ? '<div class="rdot em" style="background:' + r.color + '">' + Emo.img(r.emoji) + '</div>'
-                           : '<div class="rdot" style="background:' + r.color + '"></div>') +
-                  '<div class="rname">' + escapeHtml(r.name) + tags + '</div>' +
-                  '<div class="rspd num">' + (r.speed === null ? '--' :
-                        (kmh(r.speed) < 10 ? kmh(r.speed).toFixed(1)
-                                           : Math.round(kmh(r.speed)))) + '</div>' +
-                  '<div class="rgap num">' + gap + '</div>' +
-                '</div>');
+        var box = $('riderList');
+        if (!lineEl) {
+            box.innerHTML = '<div class="gline"><div class="invite"><button data-share></button></div></div>';
+            lineEl = box.firstChild;
+            box.addEventListener('pointerdown', function () { touched = Date.now(); });
         }
-        $('riderList').innerHTML = (out.join('') ||
-            '<div class="empty">' + T('Noch niemand verbunden.') + '<br>' +
-            T('Lade andere ein – wer den Link öffnet, erscheint hier.') + '</div>') +
-            '<div class="invite"><button data-share="link">' + T('Einladen') + '</button><button data-share="qr">' + T('QR-Code') + '</button></div>';
-    }
-
-    /* ---------------- Front work ---------------- */
-    function renderFrontWork(rows) {
-        if (!rows.length) { $('frontWork').innerHTML =
-            '<div class="empty">' + T('Sobald gefahren wird, zählt hier mit, wer vorne war.') + '</div>';
-            return; }
-        var max = 0;
-        rows.forEach(function (r) { if (r.frontMs > max) max = r.frontMs; });
-        var out = rows.map(function (r) {
-            var w = max ? (100 * r.frontMs / max) : 0;
-            return '<div style="padding:7px 0;border-bottom:1px solid var(--line)">' +
-              '<div style="display:flex;justify-content:space-between;gap:8px;font-size:14px">' +
-                '<span><span class="rdot" style="display:inline-block;width:9px;height:9px;' +
-                'background:' + r.color + ';margin-right:6px"></span>' +
-                escapeHtml(r.name) + '</span>' +
-                '<span class="num">' + fmtDur(r.frontMs) +
-                '  <span style="color:var(--ink3);font-size:11px">' +
-                Math.round(r.share * 100) + ' %</span></span></div>' +
-              '<div class="bar"><i style="width:' + w.toFixed(0) +
-                '%;background:' + r.color + '"></i></div></div>';
+        // Spacing by gap; if the group does not fit, the air goes first, then a little of the row height
+        var air = rows.map(function (r, i) {
+            if (!i) return 0;
+            var prev = rows[i - 1].me ? 0 : rows[i - 1].gapM, cur = r.me ? 0 : r.gapM;
+            return prev === null || cur === null ? 0 : Math.min(58, Math.max(0, prev - cur) * 0.95);
         });
-        $('frontWork').innerHTML = out.join('');
-    }
-
-    /* ---------------- Events ---------------- */
-    var ICONS = { pass: '⇄', attack: Emo.img('⚡'), drop: '✂',
-                  rejoin: '↻', lead: '⚑', msg: '✉' };
-
-    function renderEvents(evs) {
-        if (!evs.length) { $('eventList').innerHTML =
-            '<div class="empty">' + T('Überholvorgänge, Antritte und Abrisse erscheinen hier, sobald die Streckenachse steht (etwa 150 m nach dem Start).') + '</div>'; return; }
-        var out = evs.slice().reverse().slice(0, 80).map(function (e) {
-            return '<div class="ev ' + e.type + '">' +
-                '<span class="tm num">' + clock(e.t) + '</span>' +
-                '<span class="ic">' + (ICONS[e.type] || '•') + '</span>' +
-                '<span>' + e.text + '</span></div>';
+        var free = box.clientHeight - 60, sum = air.reduce(function (a, b) { return a + b; }, 0);
+        var row = Math.max(46, Math.min(ROW, free / Math.max(1, rows.length)));
+        var f = sum > 0 ? Math.max(0, Math.min(1, (free - rows.length * row) / sum)) : 0;
+        var y = 4, seen = {}, meY = null;
+        rows.forEach(function (r, i) {
+            if (i) y += row + air[i] * f;
+            var el = rowEls[r.id], html = rowHtml(r), cls = 'rrow' + (r.me ? ' me' : '') + (r.ghost ? ' ghost' : '') + (r.stale ? ' gone' : '');
+            if (!el) { el = rowEls[r.id] = document.createElement('div'); lineEl.appendChild(el); }
+            if (el.className !== cls) el.className = cls;
+            if (el._html !== html) { el.innerHTML = html; el._html = html; }
+            var tr = 'translateY(' + Math.round(y) + 'px)';
+            if (el.style.transform !== tr) el.style.transform = tr;
+            seen[r.id] = true;
+            if (r.me) meY = y;
         });
-        $('eventList').innerHTML = out.join('');
+        Object.keys(rowEls).forEach(function (id) { if (!seen[id]) { rowEls[id].remove(); delete rowEls[id]; } });
+
+        var alone = rows.length < 2, inv = lineEl.querySelector('.invite'), b = inv.firstChild, txt = alone ? T('Noch niemand da? Link senden') : T('Noch jemand dabei?');
+        lineEl.classList.toggle('alone', alone);
+        if (b._txt !== txt) { b.textContent = txt; b._txt = txt; }
+        inv.style.top = Math.round(Math.max(y + (rows.length ? row : 0) + 6, box.clientHeight - 50)) + 'px';
+        lineEl.style.height = Math.round(Math.max(box.clientHeight, y + row + 60)) + 'px';
+
+        // Many riders: keep your own row in the middle, unless somebody is scrolling just now
+        if (Date.now() - touched > 8000) box.scrollTop = meY !== null && y + row > box.clientHeight + 4 ? Math.max(0, meY + row / 2 - box.clientHeight / 2) : 0;
     }
 
-    /* ---------------- Climbs ---------------- */
-    function renderClimbs(climbs) {
-        if (!climbs.length) { $('climbList').innerHTML =
-            '<div class="empty">' + T('Noch kein Anstieg erkannt.') + '<br>' +
-            T('Erkannt werden Rampen ab etwa 200 m Länge und 12 Höhenmetern – kürzere gibt die GPS-Höhe nicht her.') + '</div>'; return; }
-
-        var out = climbs.map(function (c) {
-            var rank = c.ranking.map(function (x, i) {
-                return '<div class="crank' + (i === 0 ? ' win' : '') + '">' +
-                    '<span class="pos num">' + (i + 1) + '.</span>' +
-                    '<span class="nm"><span style="display:inline-block;width:9px;height:9px;' +
-                    'border-radius:50%;background:' + x.color + ';margin-right:6px"></span>' +
-                    escapeHtml(x.name) + '</span>' +
-                    '<span class="tme num">' + fmtDur(x.ms) + '</span>' +
-                    '<span class="vam num">' + Math.round(x.vam) + ' ' + T('Hm/h') + '</span></div>';
-            }).join('') || '<div class="empty" style="padding:4px 0">' + T('Noch niemand oben.') + '</div>';
-
-            return '<div class="climb"><div class="hd">' +
-                '<span class="ttl">' + T('Anstieg {n}', { n: c.no }) + '</span>' +
-                '<span class="meta num">+' + c.gain.toFixed(0) + ' ' + T('Hm') + ' &middot; ' +
-                fmtDist(c.len) + ' &middot; ' + (c.grade * 100).toFixed(1) + ' %</span>' +
-                '</div>' + rank + '</div>';
-        });
-        $('climbList').innerHTML = out.join('');
-    }
-
-    /* ---------------- Header / hints ---------------- */
+    /* ---------------- Connection: only said when something is wrong ---------------- */
     function renderNet(state, txt) {
-        var d = $('netDot');
-        d.className = state === 'online' ? 'on' : (state === 'off' ? '' : 'wait');
-        $('netTxt').innerHTML = txt;
-    }
-    function renderHeadingSrc(h) {
-        $('hdSrc').textContent = h.deg === null ? h.src
-            : Math.round(h.deg) + '° ' + h.src;
+        var el = $('net');
+        el.hidden = state === 'online' || state === 'off';
+        el.className = state === 'err' ? 'err' : '';
+        $('netTxt').textContent = txt;
     }
 
-    function badge(id, n) {
-        var el = $(id);
-        el.hidden = !n;
-        el.textContent = n;
-    }
-
-    /* Event in words. Takes the analysis along so that the same wording
-       applies to the live ride and the replay. */
+    /* Event in words (replay) */
     function eventText(an, e) {
         function nm(id) { var r = an.riders[id]; return escapeHtml((r && r.name) || id); }
         switch (e.type) {
             case 'pass':   return T('{a} überholt {b}', { a: nm(e.id), b: nm(e.over) });
-            case 'attack': return T('{a} tritt an – {m} m gewonnen', { a: nm(e.id), m: e.gain }) +
-                                  (e.surge ? ' (+' + e.surge + ' km/h)' : '');
-            case 'drop':   return (e.standing ? T('{a} steht', { a: nm(e.id) }) : T('{a} ist abgerissen', { a: nm(e.id) })) +
-                                  (e.gap ? ' – ' + T('{d} zurück', { d: fmtDist(e.gap) }) : '');
+            case 'attack': return T('{a} tritt an, {m} m gewonnen', { a: nm(e.id), m: e.gain });
+            case 'drop':   return e.standing ? T('{a} steht', { a: nm(e.id) }) : T('{a} ist abgerissen', { a: nm(e.id) });
             case 'rejoin': return T('{a} ist wieder dran', { a: nm(e.id) });
-            case 'lead':   return e.from ? T('{a} übernimmt die Führung von {b}', { a: nm(e.id), b: nm(e.from) }) : T('{a} übernimmt die Führung', { a: nm(e.id) });
-            case 'msg':    return escapeHtml(e.name || nm(e.id)) + ': ' + Msg.html(e.q);
+            case 'lead':   return T('{a} übernimmt die Führung', { a: nm(e.id) });
+            case 'msg':    return escapeHtml(e.name || nm(e.id)) + ': ' + escapeHtml(Msg.text(e.q));
             default:       return e.type;
         }
     }
@@ -261,12 +154,8 @@ var UI = (function () {
     }
 
     return {
-        COLORS: COLORS, EMOJIS: EMOJIS, emojiOf: emojiOf, validEmoji: validEmoji,
-        renderSpeed: renderSpeed, renderRank: renderRank,
-        renderCompass: renderCompass, renderRiders: renderRiders,
-        renderFrontWork: renderFrontWork, renderEvents: renderEvents,
-        renderClimbs: renderClimbs, renderNet: renderNet,
-        renderHeadingSrc: renderHeadingSrc, badge: badge,
-        fmtDur: fmtDur, fmtDist: fmtDist, escapeHtml: escapeHtml, kmh: kmh, eventText: eventText
+        icon: icon, renderBig: renderBig, renderRiders: renderRiders, renderNet: renderNet,
+        fmtDur: fmtDur, fmtHours: fmtHours, fmtDist: fmtDist, fmtSpeed: fmtSpeed, km: km, together: together, day: day,
+        escapeHtml: escapeHtml, kmh: kmh, eventText: eventText
     };
 })();

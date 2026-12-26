@@ -136,25 +136,14 @@ var Profile = (function () {
         var riders = (d.riders || []).filter(function (r) { return r.s !== null && r.s !== undefined; })
                      .sort(function (a, b) { return (a.self ? 1 : 0) - (b.self ? 1 : 0); });
         riders.forEach(function (r) {
-            var col = r.color || '#93a7af', op = r.stale ? 0.4 : 1, ini = esc(((r.name || r.id) + '').charAt(0).toUpperCase());
-            var emo = (r.emoji && !r.ghost) ? r.emoji : '';    // symbol instead of the initial letter
-            if (r.s < from || r.s > to) {                     // outside: arrow at the edge
-                var left = r.s < from, ex = left ? PAD_L + 6 : W - PAD_R - 6, ey = PAD_T + ph / 2;
-                parts.push('<g opacity="' + op + '"><polygon points="' + (left ? '0,-6 -7,0 0,6' : '0,-6 7,0 0,6') +
-                           '" fill="' + col + '" transform="translate(' + f(ex) + ' ' + f(ey) + ')"/>' +
-                           (emo ? Emo.svg(emo, ex + (left ? 14 : -14), ey, 12)
-                                : '<text class="pini" x="' + f(ex + (left ? 9 : -9)) + '" y="' + f(ey + 3) + '" text-anchor="middle" fill="' + col + '">' + ini + '</text>') +
-                           '</g>');
-                return;
-            }
+            var op = r.stale ? 0.4 : 1, ini = r.self ? '' : esc(((r.name || r.id) + '').charAt(0).toUpperCase());
+            if (r.s < from || r.s > to) return;
             var e = route.eleAt(r.s);
             if (e === null || e === undefined) return;
             var x = X(r.s), y = Y(e);
-            parts.push('<g opacity="' + op + '">' +
-                '<line class="prl" x1="' + f(x) + '" x2="' + f(x) + '" y1="' + f(y) + '" y2="' + (H - PAD_B) + '" stroke="' + col + '"/>' +
-                '<circle class="pdot' + (r.self ? ' me' : '') + (r.ghost ? ' ghost' : '') + '" cx="' + f(x) + '" cy="' + f(y) + '" r="' + (r.self ? 6 : 4.5) + '" fill="' + col + '"/>' +
-                (emo ? Emo.svg(emo, x, y - 14, 13)
-                     : '<text class="pini" x="' + f(x) + '" y="' + f(y - 9) + '" text-anchor="middle" fill="' + col + '">' + (r.ghost ? 'G' : ini) + '</text>') + '</g>');
+            parts.push('<g opacity="' + op + '"><line class="prl" x1="' + f(x) + '" x2="' + f(x) + '" y1="' + f(y) + '" y2="' + (H - PAD_B) + '"/>' +
+                '<circle class="pdot' + (r.self ? ' me' : '') + '" cx="' + f(x) + '" cy="' + f(y) + '" r="' + (r.self ? 8 : 5) + '"/>' +
+                '<text class="pini" x="' + f(x) + '" y="' + f(y - 10) + '" text-anchor="middle">' + ini + '</text></g>');
         });
 
         svg.innerHTML = parts.join('');

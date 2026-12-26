@@ -49,17 +49,21 @@ var Net = (function () {
     }
 
     /* ---------------- MQTT ---------------- */
+    var run = 0;                     // counts the starts: a late answer to an older one must not connect twice
     async function connectMqtt() {
+        var my = ++run;
         if (typeof window.mqtt === 'undefined') {
             state('loading');
             try {
                 await loadScript(MQTT_LIB);
             } catch (e) {
-                state('error', T('MQTT-Bibliothek nicht ladbar. Ohne Netz läuft die App weiter, du siehst nur dich selbst.'));
+                if (closed || my !== run) return;
+                state('error', T('Kein Netz. Du siehst nur dich selbst.'));
+                setTimeout(function () { if (!closed && my === run) connectMqtt(); }, 6000);      // started in a dead spot: keep trying
                 return;
             }
         }
-        openBroker();
+        if (my === run) openBroker();
     }
 
     function openBroker() {
