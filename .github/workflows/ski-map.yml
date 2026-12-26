@@ -1,0 +1,24 @@
+# Downloads the map data of the ski app (OpenStreetMap, terrain heights) and saves it in ski/tools/raw.
+# Runs only on the branch "ski" when the list of resorts or the script changes, or by hand.
+name: Ski map data
+on:
+  push:
+    branches: [ski]
+    paths: ['ski/tools/fetch.py', 'ski/tools/resorts.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ski/tools/fetch.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ski/tools/raw
+          git diff --cached --quiet || git commit -m "Ski: Kartendaten geladen"
+          git pull --rebase origin ski
+          git push origin HEAD:ski
