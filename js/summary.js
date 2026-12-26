@@ -146,6 +146,7 @@ var Summary = (function () {
         out.push('<div class="sumbig"><b class="num' + (k.length > 2 ? ' long' : '') + '">' + k + '</b><span>' + T('Kilometer') + '</span></div>');
         out.push('<div class="sumwhen">' + esc(d.name) + ' <span>' + esc(d.src === 'sim' ? '' : UI.day(d.start) + (d.group ? ' ' + UI.together(d.riders.length) : '')) + '</span></div>');
         out.push('<div class="sumgrid">' + tile(UI.fmtHours(o.moving || o.dur), T('Fahrzeit')) + tile(kmhOf(o.avg), T('Ø km/h')) + tile(String(Math.round(o.gain)), T('Höhenmeter')) + '</div>');
+        out.push('<div class="sumkeep" id="sumKeep" hidden></div>');                      // where the ride is stored (app.js)
         out.push('<div class="summap" id="sumMap"></div>');
         out.push('<div class="sumgap">' + (c ? '<h2>' + story(d) + '</h2>' + c : '') +
                  '<div style="width:' + ((W + 28) / 366 * 100).toFixed(2) + '%;margin-left:-14px"><input type="range" id="sumPos" min="0" max="' + N + '" value="' + N + '" aria-label="' + esc(T('Durch die Fahrt schieben')) + '"></div>' +

@@ -32,13 +32,13 @@ MKRIDE = """(o) => {
 
 def go(pg, v):
     """Close whatever page is open, then open another one from home"""
-    for sel in ('#ligaRoot [data-act="close"]', '#v-more .x', '#v-rides .x'):
+    for sel in ('#ligaRoot [data-act="close"]', '#kontoClose', '#v-more .x', '#v-rides .x'):
         if pg.locator(sel).count() and pg.locator(sel).first.is_visible(): pg.locator(sel).first.click()
     if v == 'ride': return
+    if v == 'konto': go(pg, 'more'); pg.click('#v-more [data-go="konto"]'); return
     first = pg.locator('#homeFirst').is_visible()
     if v == 'liga' and first: pg.evaluate("document.querySelector('#home [data-go=liga]').click()")      # nothing ridden yet: there is no league row
     else: pg.locator('#homeFirst [data-go="more"]' if first else '#btnMe' if v == 'more' else '.home [data-go="%s"]' % v).click()
-    if v == 'more' and not pg.evaluate("document.querySelector('#accountRoot').closest('details').open"): pg.click('summary:text-is("Liga-Konto")')
 def cat(pg, k): pg.click('.lg-cats [data-cat="%s"]' % k); pg.wait_for_timeout(150)
 
 def login(pg, email, name):
@@ -199,20 +199,20 @@ with sync_playwright() as p:
 
     print('--- Abmelden und neues Geraet')
     if A.locator('[data-act="home"]').count(): A.click('[data-act="home"]')
-    go(A, 'more'); A.wait_for_selector('[data-act="logout"]'); A.click('[data-act="logout"]')
+    go(A, 'konto'); A.wait_for_selector('[data-act="logout"]'); A.click('[data-act="logout"]')
     go(A, 'liga'); A.wait_for_selector('#lgEmail')
     check('abgemeldet: Schluessel und Liga-Daten lokal weg', A.evaluate("LigaApi.account()") is None and A.evaluate("Object.keys(localStorage).filter(k => k.indexOf('liga:') === 0 && k !== 'liga:base').length") == 0)
     A.fill('#lgEmail', f'anna-{S}@example.com'); A.click('[data-act="login-start"]'); A.wait_for_selector('#lgCode'); A.click('[data-act="login-verify"]'); A.wait_for_selector('[data-act="new"]'); A.wait_for_timeout(600)
     check('gleiche E-Mail: gleiches Konto, neuer Schluessel', A.evaluate("LigaApi.account().id") == annaId)
     check('Ligen sind wieder da', A.locator('.lg-league').count() == 2)
-    go(A, 'more'); A.click('[data-act="devices"]'); A.wait_for_selector('.lg-devs'); n = A.locator('.lg-devs .lg-row').count()
+    go(A, 'konto'); A.click('[data-act="devices"]'); A.wait_for_selector('.lg-devs'); n = A.locator('.lg-devs .lg-row').count()
     check('zwei Geraete (altes und neues), altes abmeldbar', n == 2 and A.locator('[data-act="dev-rm"]').count() == 1)
     A.click('[data-act="dev-rm"]'); A.wait_for_timeout(600)
     shot(A, '13-konto')
     check('Fahrten des Kontos liegen auf dem Server', A.evaluate("LigaApi.call('GET','/api/rides').then(r => r.rides.length)") == 4)
 
     print('--- Konto loeschen')
-    go(B, 'more'); B.wait_for_selector('[data-act="delete-account"]'); B.click('[data-act="delete-account"]')
+    go(B, 'konto'); B.wait_for_selector('[data-act="delete-account"]'); B.click('[data-act="delete-account"]')
     go(B, 'liga'); B.wait_for_selector('#lgEmail')
     check('Konto geloescht: Anmeldung wieder sichtbar', B.evaluate("LigaApi.account()") is None)
 

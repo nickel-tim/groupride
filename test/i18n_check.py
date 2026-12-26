@@ -91,7 +91,7 @@ with sync_playwright() as p:
         check('no German words on screen: ' + label, not g, g)
 
     scan('First start')
-    pg.click('#btnDemo'); pg.wait_for_timeout(1500); scan('Demo: rolling'); check('live texts in English', 'Next climb' in visible(pg) and 'Stop' in visible(pg), visible(pg)[:200])
+    pg.click('#homeFirst [data-go="more"]'); pg.click('#btnSim'); pg.wait_for_timeout(1500); scan('Demo: rolling'); check('live texts in English', 'Next climb' in visible(pg) and 'Stop' in visible(pg), visible(pg)[:200])
     pg.click('[data-warp="20"]'); pg.wait_for_function("document.querySelector('#rideLive').classList.contains('climb')", timeout=20000); pg.click('[data-warp="1"]'); scan('Demo: climbing')
     pg.click('[data-lv="map"]'); pg.wait_for_timeout(400); scan('Map'); pg.click('#mapFit'); scan('Map, whole route')
     pg.click('#btnMsg'); scan('Messages'); pg.click('[data-msg="help"]'); scan('Help, armed'); pg.click('[data-msg="help"]'); scan('Help sent'); pg.click('[data-mf="close"]')
@@ -109,6 +109,12 @@ with sync_playwright() as p:
     pg.click('.ride'); pg.wait_for_selector('.sumbig', timeout=30000); pg.wait_for_timeout(300); scan('Page of a ride'); check('page of a ride in English', 'Ride it again' in visible(pg))
     pg.click('[data-act="replay"]'); pg.wait_for_timeout(2000); scan('Replay'); pg.click('#rpClose'); pg.click('#sumClose'); pg.click('#v-rides .x')
     pg.click('#btnMe'); pg.wait_for_timeout(200); pg.evaluate("document.querySelectorAll('#v-more details').forEach(d => d.open = true)"); scan('Profile'); pg.click('#v-more .x')
+
+    print('--- Account (English)')
+    pg.click('.home [data-go="rides"]'); pg.click('.ride'); pg.wait_for_selector('.sumbig', timeout=30000); pg.click('#sumKeep [data-act="keep"]'); pg.wait_for_selector('#lgEmail'); scan('Account, signed out')
+    pg.fill('#lgEmail', 'konto-%d@example.com' % random.randint(10000, 99999)); pg.click('[data-act="login-start"]'); pg.wait_for_selector('#lgCode'); scan('Account, code'); pg.click('[data-act="login-verify"]')
+    pg.wait_for_function("Object.values(LigaSync.up()).filter(u => u.state === 'ok').length === 2 && !Backup.state().busy", timeout=30000); pg.evaluate("document.querySelectorAll('#accountRoot details').forEach(d => d.open = true)"); scan('Account, signed in'); check('account in English', '2 rides' in visible(pg), visible(pg)[:300])
+    pg.click('[data-act="devices"]'); pg.wait_for_selector('.lg-devs'); scan('Devices'); pg.click('[data-act="backup"]'); scan('Backup off'); pg.click('[data-act="logout"]'); pg.wait_for_selector('#lgEmail'); pg.click('#kontoClose'); pg.click('#v-rides .x')
 
     print('--- League (English)')
     pg.click('.home [data-go="liga"]'); pg.wait_for_selector('#lgEmail'); scan('League login')

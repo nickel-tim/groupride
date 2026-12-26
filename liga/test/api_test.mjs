@@ -221,7 +221,7 @@ let rideA1, rideA2, rideA3, rideB1, rideB2;
     check('Strecke passt nicht zum Track', r.status === 422 && r.reason === 'dist_mismatch', r);
     r = await anna.call('POST', '/api/rides', await rideBody(makeRide(NOW + 2 * D, { km: 10 })));
     check('Fahrt in der Zukunft abgelehnt', r.status === 422 && r.reason === 'time', r);
-    r = await anna.call('POST', '/api/rides', await rideBody(makeRide(NOW - 500 * D, { km: 10 })));
+    r = await anna.call('POST', '/api/rides', await rideBody(makeRide(NOW - 16 * 365 * D, { km: 10 })));
     check('Fahrt aelter als 400 Tage abgelehnt', r.status === 422 && r.reason === 'time');
     r = await anna.call('POST', '/api/rides', await rideBody(makeRide(NOW - 3 * D, { km: 10 }), { track: 'AAAA' }));
     check('beschaedigter Track abgelehnt', r.status === 422 && r.reason === 'track', r);

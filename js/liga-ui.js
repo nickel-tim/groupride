@@ -1,5 +1,5 @@
 /* ============================================================
- * liga-ui.js -- the "League" tab and the league line on the speedometer
+ * liga-ui.js -- the league page, the account page and the league line on the speedometer
  * ============================================================
  * Typing only happens at login (e-mail, code) and when setting up a league (name) --
  * never on the bike. On the road there is only tapping: switching the category of the speedometer line.
@@ -16,7 +16,7 @@ var LigaUI = (function () {
     var st = {
         page: 'home', league: null, tab: 'stand', period: null,
         ov: null, hall: null, shared: null, segs: null, mine: null,      // loaded from the server
-        login: { step: 1, email: '', dev: '' }, msg: '', err: '', busy: false,
+        login: { step: 1, email: '', dev: '', keep: false }, msg: '', err: '', busy: false,
         form: null, shareFor: null, invite: null, devices: null
     };
     var lastStandingAt = 0;
@@ -71,7 +71,10 @@ var LigaUI = (function () {
     /* ---------- Rendering ---------- */
     function render() {
         if (!root) return;
-        var acct = LigaApi.account();
+        var acct = LigaApi.account(), konto = $('accountRoot');
+        if (cfg.accountChanged) cfg.accountChanged();
+        if (isKonto()) { root.innerHTML = ''; konto.innerHTML = renderAccount(); return; }
+        konto.innerHTML = '';
         var html;
         if (!acct) html = renderLogin();
         else if (st.page === 'league' && st.league) html = renderLeague();
@@ -80,19 +83,26 @@ var LigaUI = (function () {
         var keep = root.scrollTop;
         root.innerHTML = '<button class="x lg-x" data-act="close" aria-label="' + esc(T('Schließen')) + '"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + html;
         root.scrollTop = keep;
-        renderAccountBox();
     }
 
     /* ---- Login ---- */
     function renderLogin() {
-        var l = st.login, h = T('<h2>Liga</h2>') +
+        return T('<h2>Liga</h2>') +
             T('<div class="note">Monats- oder Wochen-Wettbewerbe mit Freunden: Kilometer, Höhenmeter, Topspeed, Führungsarbeit und mehr. ') +
             T('Dafür werden deine <b>Fahrten samt Strecke</b> auf dem Server gespeichert. Den Verlauf sieht nur du, die anderen sehen nur Zahlen ') +
-            T('(und Fahrten, die du ausdrücklich teilst). Die Live-Gruppe funktioniert weiter ohne Konto.</div>') + msgBox();
-        if (st.invite) h += T('<div class="note lg-ok">Du wurdest zu einer Liga eingeladen. Melde dich an, dann kannst du beitreten.</div>');
+            T('(und Fahrten, die du ausdrücklich teilst). Die Live-Gruppe funktioniert weiter ohne Konto.</div>') + msgBox() +
+            (st.invite ? T('<div class="note lg-ok">Du wurdest zu einer Liga eingeladen. Melde dich an, dann kannst du beitreten.</div>') : '') + loginForm(false);
+    }
+    function switchBtn(act, on, title, text) {
+        return '<button class="switchrow konto-sw" data-act="' + act + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span><b>' + title + '</b><small>' + text + '</small></span><i class="switch"></i></button>';
+    }
+    /* E-mail, then code. keep: also ask whether the rides are to be backed up */
+    function loginForm(keep) {
+        var l = st.login, h = '';
         if (l.step === 1) {
             h += T('<label for="lgEmail">E-Mail-Adresse</label>') +
                  T('<input type="email" id="lgEmail" autocomplete="email" inputmode="email" placeholder="du@beispiel.de" value="') + esc(l.email) + '">' +
+                 (keep ? switchBtn('login-keep', l.keep, T('Fahrten sichern'), T('Jede Fahrt samt Strecke in deinem Konto. Nur du siehst sie, abschalten geht jederzeit.')) : '') +
                  btn('login-start', T('Code per E-Mail senden'), '', 'go') +
                  T('<div class="note">Die Adresse dient nur dazu, dir einen Code zu schicken und dich auf einem neuen Gerät wiederzuerkennen. ') +
                  T('Gespeichert wird nur ein Prüfwert, nicht die Adresse. Dein Name kommt aus deinem Profil.</div>');
@@ -110,7 +120,7 @@ var LigaUI = (function () {
     function renderHome() {
         var a = LigaApi.account(), lgs = LigaSync.leagues(), h = T('<h2>Liga</h2>') + msgBox();
         if (st.invite) {
-            h += T('<div class="lg-card"><b>Einladung zu einer Liga</b><div class="note">Möchtest du beitreten? Die anderen Mitglieder sehen danach deinen Namen und deine Zahlen.</div>') +
+            h += T('<div class="lg-card"><b>Einladung zu einer Liga</b><div class="note">Möchtest du beitreten? Dafür werden deine Fahrten samt Strecke in deinem Konto gespeichert. Die anderen Mitglieder sehen deinen Namen und deine Zahlen, nicht deine Strecken.</div>') +
                  btn('join', T('Beitreten'), '', 'go') + btn('join-no', T('Ablehnen')) + '</div>';
         }
         h += T('<h2>Ligen</h2>');
@@ -128,16 +138,29 @@ var LigaUI = (function () {
         return h;
     }
 
-    /* ---- Account: shown under "More" ---- */
+    /* ---- Account page ---- */
     function renderAccount() {
-        var a = LigaApi.account();
-        if (!a) return T('<div class="note">Nicht angemeldet. Die Liga ist freiwillig – die Live-Gruppe funktioniert ohne Konto.</div>') + btn('goto-liga', T('Zur Liga …'));
-        return T('<div class="lg-card"><div class="lg-me">') + '<b>' + esc(a.name) + '</b></div>' +
-               T('<div class="note">Angemeldet auf diesem Gerät. Deinen Namen änderst du oben.</div>') + msgBox() +
-               btn('devices', T('Geräte anzeigen')) + (st.devices ? renderDevices() : '') +
-               btn('logout', T('Auf diesem Gerät abmelden')) + btn('delete-account', T('Konto und alle Daten löschen'), '', 'danger') + '</div>';
+        var a = LigaApi.account(), on = LigaSync.auto();
+        if (!a) return (st.login.step > 1 ? '' : T('<p class="lead">Deine Fahrten auf jedem Handy. Ohne Konto liegen sie nur in diesem Browser. Zum Mitfahren brauchst du keins.</p>')) + msgBox() + loginForm(true);
+        var b = Backup.state(), h = '<p class="lead">' + T('Angemeldet als {n}.', { n: '<b>' + esc(a.name) + '</b>' }) + '</p>' + msgBox();
+        h += switchBtn('backup', on, T('Fahrten sichern'), on ? T('Jede Fahrt samt Strecke in deinem Konto. Nur du siehst sie, abschalten geht jederzeit.') : T('Neue Fahrten bleiben nur in diesem Browser. Was schon im Konto liegt, bleibt dort, bis du es löschst.'));
+        h += '<div class="row plain" id="kontoState"><span>' + T('Im Konto') + '</span><b class="num">' + (b.saved === 1 ? T('1 Fahrt') : T('{n} Fahrten', { n: b.saved })) + '</b></div>';
+        if (b.wait) h += '<div class="note">' + (navigator.onLine === false ? T('{n} werden gesichert, sobald du Netz hast.', { n: b.wait }) : T('{n} werden gerade gesichert …', { n: b.wait })) + '</div>';
+        else if (b.busy && b.left) h += '<div class="note">' + T('{n} werden gerade geholt …', { n: b.left }) + '</div>';
+        if (b.err) h += '<div class="note lg-err">' + esc(b.err) + '</div>';
+        if (b.rej.length) h += '<details class="fold"><summary>' + T('Nicht gesichert ({n})', { n: b.rej.length }) + '</summary>' + b.rej.map(function (r) {
+            return '<div class="note"><b>' + esc(r.name) + ', ' + esc(UI.day(r.start)) + '</b><br>' + esc(T(r.reason || '')) + '</div>'; }).join('') + '</details>';
+        h += '<details class="fold"><summary>' + T('Was im Konto liegt') + '</summary><div class="note"><p>' + T('Deine Strecke, Zeiten und Höhen, dein Name und eine Prüfsumme deiner E-Mail-Adresse. Die Daten liegen bei Cloudflare, nicht Ende-zu-Ende verschlüsselt.') + '</p><p>' +
+             T('Die Linien der anderen werden nie gesichert. Auf einem neuen Handy zeigt eine Gruppenfahrt deshalb nur dich.') + '</p></div></details>';
+        return h + '<button class="row" data-act="devices"><span>' + T('Angemeldete Geräte') + '</span></button>' + (st.devices ? renderDevices() : '') +
+               '<button class="row" data-act="logout"><span>' + T('Abmelden') + '</span></button><button class="row del" data-act="delete-account"><span>' + T('Konto löschen') + '</span></button>';
     }
-    function renderAccountBox() { var el = $('accountRoot'); if (el) el.innerHTML = renderAccount(); }
+    /* One word for the profile */
+    function accountLine() {
+        if (!LigaApi.account()) return T('Fahrten sichern');
+        var n = Backup.state().saved;
+        return n === 1 ? T('1 Fahrt gesichert') : n ? T('{n} Fahrten gesichert', { n: n }) : T('angemeldet');
+    }
 
     function renderDevices() {
         return '<div class="lg-devs">' + st.devices.map(function (d) {
@@ -150,16 +173,17 @@ var LigaUI = (function () {
     function renderRides() {
         var rides = Rides.list().filter(LigaSync.eligible), up = LigaSync.up();
         var ok = 0, wait = 0, rej = 0, none = 0;
-        rides.forEach(function (r) { var s = up[r.id]; if (!s) none++; else if (s.state === 'ok') ok++; else if (s.state === 'wait') wait++; else rej++; });
+        rides.forEach(function (r) { var s = up[r.id]; if (!s || s.state === 'off') none++; else if (s.state === 'ok') ok++; else if (s.state === 'wait') wait++; else rej++; });
         var h = '<div class="note">' + T('{n} hochgeladen', { n: ok }) + (wait ? ' · ' + T('{n} warten auf Netz', { n: wait }) : '') + (rej ? ' · ' + T('{n} abgelehnt', { n: rej }) : '') + (none ? ' · ' + T('{n} noch nicht gesendet', { n: none }) : '') + '</div>' +
                 '<label class="lg-check"><input type="checkbox" id="lgAuto"' + (LigaSync.auto() ? ' checked' : '') + T('> Neue Fahrten automatisch hochladen</label>');
         if (none || wait) h += btn('backfill', none ? T('Bisherige Fahrten hochladen ({n})', { n: none }) : T('Jetzt erneut versuchen'));
         rides.slice(0, 12).forEach(function (r) {
-            var s = up[r.id], badge = !s ? T('nicht gesendet') : s.state === 'ok' ? T('hochgeladen') : s.state === 'wait' ? T('wartet') : T('abgelehnt');
+            var s = up[r.id], badge = !s || s.state === 'off' ? T('nicht gesendet') : s.state === 'ok' ? T('hochgeladen') : s.state === 'wait' ? T('wartet') : T('abgelehnt');
             h += '<div class="lg-ride"><div class="lg-rt"><b>' + esc(r.name) + '</b><span>' + esc(UI.fmtDist(r.dist)) + ' · ' + esc(badge) + '</span></div>' +
                  (s && s.state === 'rej' ? '<div class="note lg-err">' + esc(T(s.reason || '')) + '</div>' : '') +
                  (s && s.state === 'ok' ? '<button class="lg-mini" data-act="share-open" data-id="' + esc(r.id) + T('">Teilen …</button>') +
                                           '<button class="lg-mini" data-act="ride-rm" data-id="' + esc(r.id) + T('">Vom Server löschen</button>') : '') +
+                 (s && s.state === 'off' ? '<button class="lg-mini" data-act="ride-retry" data-id="' + esc(r.id) + '">' + T('Hochladen') + '</button>' : '') +
                  (s && s.state === 'rej' ? '<button class="lg-mini" data-act="ride-retry" data-id="' + esc(r.id) + T('">Erneut versuchen</button>') : '') +
                  (st.shareFor === r.id ? renderSharePanel(r.id) : '') + '</div>';
         });
@@ -473,7 +497,9 @@ var LigaUI = (function () {
         switch (a) {
             case 'login-start': return loginStart();
             case 'login-verify': return loginVerify();
-            case 'login-back': st.login = { step: 1, email: st.login.email, dev: '' }; return render();
+            case 'login-back': st.login = { step: 1, email: st.login.email, dev: '', keep: st.login.keep }; return render();
+            case 'login-keep': st.login.email = ($('lgEmail').value || '').trim(); st.login.keep = !st.login.keep; return render();
+            case 'backup': return setBackup(!LigaSync.auto());
             case 'close': return cfg.showView('ride');
             case 'home': st.page = 'home'; st.ov = null; st.invite_link = null; render(); return refreshHome();
             case 'open': st.page = 'league'; st.tab = 'stand'; st.editGoals = false; st.hall = st.shared = st.segs = null; st.invite_link = null; return loadLeague(d.id);
@@ -492,7 +518,6 @@ var LigaUI = (function () {
             case 'goal-rm': return goalRm(d.scope, +d.i);
             case 'goals-edit': st.editGoals = !st.editGoals; st.form = null; return render();
             case 'goals-save': return goalsSave();
-            case 'goto-liga': if (cfg && cfg.showView) cfg.showView('liga'); return;
             case 'join': return join(st.invite);
             case 'join-no': st.invite = null; try { sessionStorage.removeItem('liga:inv'); } catch (e) {} return render();
             case 'paste-join': return pasteJoin();
@@ -512,31 +537,48 @@ var LigaUI = (function () {
             case 'member-rm': return memberRemove(d.id);
             case 'leave': return leave();
             case 'delete-league': return deleteLeague();
-            case 'devices': return LigaApi.call('GET', '/api/me').then(function (r) { if (r.status === 200) { st.devices = r.devices; render(); } });
+            case 'devices': return LigaApi.call('GET', '/api/me').then(function (r) { if (r.status === 200) st.devices = r.devices; else setMsg('', r.error); render(); });
             case 'dev-rm': return LigaApi.call('DELETE', '/api/devices/' + d.id).then(function (r) { if (r.status === 200) return act('devices'); setMsg('', r.error); render(); });
-            case 'logout': if (!confirm(T('Auf diesem Gerät abmelden? Deine Fahrten und dein Konto bleiben erhalten, du meldest dich später per E-Mail-Code wieder an.'))) return; return LigaApi.logout().then(function () { st = freshState(st); render(); tachoRender(); });
+            case 'logout': if (!confirm(T('Auf diesem Gerät abmelden? Deine Fahrten und dein Konto bleiben erhalten, du meldest dich später per E-Mail-Code wieder an.'))) return; return LigaApi.logout().then(function () { st = freshState(st); render(); tachoRender(); cfg.ridesChanged(); });
             case 'delete-account': return deleteAccount();
         }
     }
-    function freshState(old) { return { page: 'home', league: null, tab: 'stand', period: null, ov: null, hall: null, shared: null, segs: null, mine: null, login: { step: 1, email: '', dev: '' }, msg: '', err: '', busy: false, form: null, shareFor: null, invite: old.invite, devices: null }; }
+    function freshState(old) { return { page: 'home', league: null, tab: 'stand', period: null, ov: null, hall: null, shared: null, segs: null, mine: null, login: { step: 1, email: '', dev: '', keep: false }, msg: '', err: '', busy: false, form: null, shareFor: null, invite: old.invite, devices: null }; }
 
     function loginStart() {
         var email = ($('lgEmail').value || '').trim();
         st.login.email = email;
         return LigaApi.start(email).then(function (r) {
             if (r.status !== 200) { setMsg('', r.error); return render(); }
-            st.login = { step: 2, email: email, dev: r.devCode || '' }; render();
+            st.login = { step: 2, email: email, dev: r.devCode || '', keep: st.login.keep }; render();
         });
     }
     function loginVerify() {
         var code = ($('lgCode').value || '').trim(), me = cfg.me();
         return LigaApi.verify(st.login.email, code, { name: me.name, emoji: me.emoji, color: me.color }).then(function (r) {
             if (r.status !== 200) { setMsg('', r.error); return render(); }
-            st.login = { step: 1, email: '', dev: '' };
-            profileChanged(true);
-            setMsg(r.created ? T('Konto angelegt.') : T('Angemeldet.'));
-            render(); return refreshHome().then(function () { return LigaSync.flush(); });
+            var keep = isKonto() && st.login.keep;
+            st.login = { step: 1, email: '', dev: '', keep: false };
+            if (!r.created && cfg.adoptName && cfg.adoptName(r.account.name)) { /* new phone: the name comes from the account */ }
+            else profileChanged(true);
+            if (keep) LigaSync.setAuto(true);
+            setMsg(r.created ? T('Konto angelegt.') : T('Willkommen zurück.'));
+            render();
+            return LigaSync.loadLeagues().then(function () { return Backup.sync(true); }).then(function (x) {
+                // The account already has rides, so the backup was on: a new phone goes on with it
+                if (x && x.total && !LigaSync.autoSet()) LigaSync.setAuto(true);
+                if (LigaSync.auto()) LigaSync.backfill();
+                if (x && x.fetched) setMsg(x.fetched === 1 ? T('1 Fahrt ist wieder da.') : T('{n} Fahrten sind wieder da.', { n: x.fetched }));
+                render(); cfg.ridesChanged();
+                return LigaSync.flush();
+            }).then(function () { return isKonto() ? null : refreshHome(); });
         });
+    }
+    function setBackup(on) {
+        LigaSync.setAuto(on);
+        if (!on) return render();
+        LigaSync.backfill(); render();
+        return LigaSync.flush().then(function () { return Backup.sync(true); });
     }
 
     function goalAdd(scope) {
@@ -626,10 +668,10 @@ var LigaUI = (function () {
         return LigaApi.call('DELETE', '/api/leagues/' + st.league + '/members/' + id).then(function (r) { if (r.status !== 200) setMsg('', r.error); return reload(); });
     }
     function deleteAccount() {
-        if (!confirm(T('Konto, alle hochgeladenen Fahrten und deine Ligen-Mitgliedschaften unwiderruflich löschen?'))) return;
+        if (!confirm(T('Konto, alle gesicherten Fahrten und deine Ligen-Mitgliedschaften unwiderruflich löschen? Die Fahrten auf diesem Handy bleiben.'))) return;
         return LigaApi.call('DELETE', '/api/me', { confirm: true }).then(function (r) {
             if (r.status !== 200) { setMsg('', r.error); return render(); }
-            return LigaApi.logout().then(function () { st = freshState(st); setMsg(T('Konto gelöscht.')); render(); tachoRender(); });
+            return LigaApi.logout().then(function () { st = freshState(st); setMsg(T('Konto gelöscht.')); render(); tachoRender(); cfg.ridesChanged(); });
         });
     }
 
@@ -637,7 +679,7 @@ var LigaUI = (function () {
         var s = LigaSync.status(localId);
         if (!s || !s.sid || !confirm(T('Diese Fahrt vom Server löschen? Sie zählt danach in keiner Liga mehr. Auf deinem Gerät bleibt sie erhalten.'))) return;
         return LigaApi.call('DELETE', '/api/rides/' + s.sid).then(function (r) {
-            if (r.status === 200) { LigaSync.setUp(localId, null); setMsg(T('Vom Server gelöscht.')); } else setMsg('', r.error);
+            if (r.status === 200) { LigaSync.setUp(localId, { state: 'off' }); Backup.sync(true); setMsg(T('Vom Server gelöscht.')); } else setMsg('', r.error);
             return refreshHome();
         });
     }
@@ -763,15 +805,17 @@ var LigaUI = (function () {
         });
         $('ligaRow').addEventListener('click', tachoCycle);
 
-        LigaApi.onChange(function () { tachoRender(); renderAccountBox(); if (isOpen()) render(); });
-        LigaSync.onChange(function () { if (st.page === 'home' && isOpen()) render(); });
-        window.addEventListener('online', function () { LigaSync.flush(); });
+        function redraw() { cfg.accountChanged(); if (isKonto() ? LigaApi.account() : st.page === 'home' && isOpen()) render(); }
+        LigaApi.onChange(function () { tachoRender(); cfg.accountChanged(); if (isOpen() || isKonto()) render(); });
+        LigaSync.onChange(redraw); Backup.onChange(redraw);
+        window.addEventListener('online', function () { LigaSync.flush().then(function () { return Backup.sync(); }); });
         setInterval(tachoTick, 5000);
         setInterval(function () { if (LigaSync.pending()) LigaSync.flush(); }, 120000);
 
-        LigaApi.refresh().then(function () { return LigaSync.loadLeagues(); }).then(function () { render(); tachoRender(); LigaSync.flush(); });
+        LigaApi.refresh().then(function () { return LigaSync.loadLeagues(); }).then(function () { render(); tachoRender(); return LigaSync.flush(); }).then(function () { return Backup.sync(); });
         render();
     }
+    function isKonto() { var v = $('v-konto'); return !!v && v.classList.contains('active'); }
     function isOpen() { var v = $('v-liga'); return v && v.classList.contains('active'); }
     /* Language switch: draw the tab and the speedometer line again */
     function relang() { render(); tachoRender(); }
@@ -786,9 +830,9 @@ var LigaUI = (function () {
     function hasInvite() { return !!st.invite; }
     /* Opening the ride details from the history: jump to the upload / share panel of this ride */
     function showRide(localId) { st.page = 'home'; st.ov = null; st.shareFor = localId; render(); refreshHome(); }
-    /* "More" tab was opened: refresh the account box */
-    function accountOpened() { renderAccountBox(); }
+    /* Account page was opened. keep: from "Fahrt sichern", so the switch is already on */
+    function accountOpened(keep) { setMsg('', ''); st.devices = null; if (!LigaApi.account() && keep) st.login.keep = true; render(); Backup.sync(); }
 
-    return { init: init, opened: opened, relang: relang, showRide: showRide, accountOpened: accountOpened, profileChanged: profileChanged, tachoTick: tachoTick, homeLine: homeLine, hasInvite: hasInvite,
+    return { init: init, opened: opened, relang: relang, showRide: showRide, accountOpened: accountOpened, accountLine: accountLine, profileChanged: profileChanged, tachoTick: tachoTick, homeLine: homeLine, hasInvite: hasInvite,
              _tachoRender: tachoRender, _st: function () { return st; } };
 })();

@@ -1,11 +1,10 @@
 /* ============================================================
  * rides.js -- save, import, export rides
  * ============================================================
- * Everything stays on the device (localStorage). A server never sees any of it
- * (except what you upload yourself to the optional league, see
- * liga-sync.js), there is no account, and the rides are gone as soon as
- * the browser clears the site data -- that is why there is the GPX export for every
- * ride.
+ * Everything stays on the device (localStorage). A server never sees any of it, except when
+ * somebody signs in and switches the backup on or joins a league (liga-sync.js, backup.js).
+ * Without that the rides are gone as soon as the browser clears the site data -- that is why
+ * there is the GPX export for every ride.
  *
  * Format of a saved ride (compact, about 35 bytes per point,
  * so around 250 KB for three hours):
@@ -79,7 +78,7 @@ var Rides = (function () {
     /* The record of a ride, without storing it (the demo ride is only looked at) */
     function make(o) {
         var rec = {
-            id: newId(), src: o.src || 'ride', name: o.name || autoName(o.pts[0].t),
+            id: o.id || newId(), src: o.src || 'ride', name: o.name || autoName(o.pts[0].t),
             start: o.pts[0].t, dur: o.pts[o.pts.length - 1].t - o.pts[0].t,
             dist: Math.round(ridden(o)), n: o.pts.length, p: pack(o.pts)
         };
@@ -87,10 +86,10 @@ var Rides = (function () {
         return rec;
     }
 
-    /* o: { name, src, pts, group, x } -> { ok, id } | { ok:false, err } */
+    /* o: { name, src, pts, group, x }, or a record from make() -> { ok, id } | { ok:false, err } */
     function save(o) {
-        if (!o.pts || o.pts.length < 2) return { ok: false, err: T('Zu kurz zum Speichern.') };
-        var rec = make(o), id = rec.id;
+        if (!o.p && (!o.pts || o.pts.length < 2)) return { ok: false, err: T('Zu kurz zum Speichern.') };
+        var rec = o.p ? o : make(o), id = rec.id;
         if (!write(PFX + id, rec)) return { ok: false, err: T('Speicher voll – alte Ausfahrten löschen oder als GPX sichern.') };
         var hasGroup = false;
         if (o.group) {

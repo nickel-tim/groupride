@@ -30,8 +30,7 @@
             <h1>Zusammen fahren, auch wenn es reißt.</h1>
             <p class="lead">Du siehst live, wer vorn ist, wer fehlt und wie weit.</p>
             <button class="btn go" data-start><span>Erste Ausfahrt</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-            <button class="btn line" id="btnDemo">Demo-Fahrt ansehen</button>
-            <button class="txt" data-go="more">Einstellungen</button>
+            <div class="twotxt"><button class="txt" data-go="konto" id="firstLogin">Anmelden</button><button class="txt" data-go="more">Einstellungen</button></div>
         </div>
 
         <!-- Home: the last ride, and one button -->
@@ -138,15 +137,21 @@
         <div class="ligaroot" id="ligaRoot"></div>
     </section>
 
+    <!-- ============ Account (optional): sign in, back up rides ============ -->
+    <section class="view scroll" id="v-konto">
+        <div class="vhead"><h1>Konto</h1><button class="x" id="kontoClose" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="kontoroot" id="accountRoot"></div>
+    </section>
+
     <!-- ============ Profile and settings ============ -->
     <section class="view scroll" id="v-more">
         <div class="vhead"><div><h1 id="meTitle"></h1><div class="sub1">so sehen dich die anderen</div></div><button class="x" data-go="ride" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <label class="field" for="inName"><span>Name</span><input type="text" id="inName" maxlength="14" placeholder="Dein Name" autocomplete="off"></label>
+        <button class="row" data-go="konto"><span>Konto</span><b id="meKonto"></b></button>
         <div class="field"><span>Hell oder dunkel</span><div class="tabs" id="btnTheme" role="group" aria-label="Darstellung"><button data-th="auto">Auto</button><button data-th="sun">Hell</button><button data-th="dark">Dunkel</button></div></div>
         <div class="field"><span>Sprache</span><div class="tabs" id="btnLang" role="group" aria-label="Sprache"><button data-lang="de">Deutsch</button><button data-lang="en">English</button></div></div>
         <button class="field" id="btnTiles" aria-pressed="false"><span>Straßenkarte</span><i class="switch"></i></button>
         <details class="fold"><summary>Standort und Datenschutz</summary><div class="note" id="privacyNote"></div><div class="note" id="netNote"></div></details>
-        <details class="fold"><summary>Liga-Konto</summary><div id="accountRoot"></div></details>
 
         <h2>Hilfe</h2>
         <details class="fold"><summary>So funktioniert es</summary>
@@ -167,7 +172,7 @@
             <input type="url" id="inRelay" placeholder="wss://dein-worker.workers.dev" autocomplete="off">
             <button class="btn line" id="btnRelay">Übernehmen und neu laden</button></details>
         <details class="fold"><summary>Daten</summary>
-            <div class="note">Gespeicherte Fahrten liegen nur in diesem Browser. Jede Fahrt lässt sich auf ihrer Seite als GPX sichern.</div>
+            <div class="note">Ohne Konto liegen deine Fahrten nur in diesem Browser. Jede Fahrt lässt sich auf ihrer Seite als GPX sichern.</div>
             <button class="btn line" id="btnExport">Letzte Auswertung als JSON</button>
             <button class="btn line" id="btnOldSims" hidden></button></details>
         <div style="height:32px"></div>
@@ -307,6 +312,7 @@
 <script src="js/liga-api.js"></script>
 <script src="js/liga-metrics.js"></script>
 <script src="js/liga-sync.js"></script>
+<script src="js/backup.js"></script>
 <script src="js/liga-ui.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -21,7 +21,7 @@ Die Idee ist eine Linie: Die Gruppe ist ein senkrechter Strich, jeder Fahrer ein
 - **Seite der Fahrt** – öffnet sich nach dem Beenden von selbst: Kilometer, Karte, Verlauf der Abstände. Der Regler fährt dich durch die Fahrt: Der rote Punkt läuft über die Karte, darunter stehen Kilometer und Platz. Dazu Anstiege, Bestzeiten, Zeit vorn im Wind; Teilen als Bild, Nochmal fahren, Replay, GPX, Liga, Löschen.
 - **Alle Fahrten** – alle Strecken auf einer Karte, Liste, Segmente und Rekorde.
 - **Liga** – der optionale Wettbewerb mit Freunden (siehe unten).
-- **Profil** (runder Knopf oben rechts) – Name, hell/dunkel, Sprache, Straßenkarte, Datenschutz, Liga-Konto, Hilfe mit Demo-Fahrt, Erweitertes.
+- **Profil** (runder Knopf oben rechts) – Name, hell/dunkel, Sprache, Konto, Straßenkarte, Datenschutz, Hilfe mit Demo-Fahrt, Erweitertes.
 
 Die Zurück-Taste des Handys schließt die offene Seite. Während einer Fahrt fragt sie nach, statt zu beenden.
 
@@ -251,7 +251,7 @@ Der Ghost fährt die Abschnitte nacheinander auf einer Strecke ab. Die Strecke k
 
 **Grenzen, die man kennen sollte**
 - Ein Ghost ist eine Ortsspur: Er fährt **dort**, wo die Aufzeichnung war. Zum Mitfahren musst du dieselbe Strecke fahren; sonst ist er einfach weit weg.
-- Gespeichert wird im Browser dieses Geräts (localStorage, etwa 5 MB, das reicht für rund 15 Drei-Stunden-Fahrten). Löscht der Browser die Seitendaten, sind die Ausfahrten weg – **GPX** sichert sie.
+- Gespeichert wird im Browser dieses Geräts (localStorage, etwa 5 MB, das reicht für rund 15 Drei-Stunden-Fahrten). Löscht der Browser die Seitendaten, sind die Ausfahrten weg – ein **Konto** (siehe unten) oder **GPX** sichert sie.
 - Der Ghost fährt seine aufgezeichnete Zeit, samt Pausen. Wer damals eine Viertelstunde am Café stand, dem steht der Ghost auch eine Viertelstunde.
 
 Die Prüfbilder und -skripte liegen in `test/debug/`.
@@ -286,7 +286,7 @@ Aufgezeichnet wird jeder Fahrer, dessen Meldungen ankommen, alle 2 s, kompakt (r
 Beim Auswerten läuft die Fahrt einmal durch dieselbe Rechnung wie live; dabei werden 60 Stichproben genommen, wer wie weit hinter dem Führenden war. Daraus entsteht das Diagramm (gestaucht, damit zehn Meter im Feld auch dann sichtbar bleiben, wenn jemand einen Kilometer zurückliegt) und der Satz darüber. Er behauptet nur, was die Reihenfolge der Stichproben hergibt. **Teilen** erzeugt ein PNG mit deiner Linie ohne Straßenkarte – es verrät die Form der Strecke, aber keinen Ort.
 
 ### Grenzen
-- Segmente, Rekorde und Bilanz gelten für **dieses Gerät** (localStorage, ~5 MB). Löscht der Browser die Seitendaten, sind sie weg; GPX sichert nur die Fahrten selbst.
+- Segmente, Rekorde und Bilanz gelten für **dieses Gerät** (localStorage, ~5 MB). Löscht der Browser die Seitendaten, sind sie weg. Mit einem Konto werden Rekorde und erkannte Anstiege aus den gesicherten Fahrten neu berechnet; selbst angelegte Segmente und ihre Namen nicht.
 - Sehr kurze Anstiege (unter 300 m oder 20 Hm) werden nicht automatisch angelegt – die GPS-Höhe gibt das nicht her. Eigene Segmente gehen beliebig kurz (ab 150 m).
 - Simulierte Höhen und GPS-Rauschen sind eine Näherung; die Genauigkeit der Segmentzeiten auf echten Straßen ist nicht gemessen.
 
@@ -317,13 +317,34 @@ Die Farben stehen als Variablen oben in `css/app.css` (`--me` ist das Rot). `.li
 
 ---
 
+## Konto: Fahrten sichern (optional)
+
+Mitfahren geht immer ohne Konto. Ohne Konto liegen die Fahrten nur im Browser dieses Handys; die Seite einer Fahrt
+sagt das und bietet **Fahrt sichern** an. Anmelden: E-Mail eingeben, Code aus der Mail eintippen. Kein Passwort.
+
+- **Fahrten sichern** ist ein Schalter und aus, bis du ihn einschaltest. Wer auf „Fahrt sichern“ tippt, schaltet ihn damit ein.
+  Wer in einer Liga mitfährt, lädt seine Fahrten ohnehin hoch; dann ist er an, solange man ihn nicht ausschaltet.
+- **Neues Handy:** anmelden, und die Fahrten sind wieder da, samt Rekorden. Die neuesten liegen auf dem Handy, ältere stehen
+  mit „im Konto“ in der Liste und werden beim Antippen geholt. Im Browser ist nur Platz für ein paar Stunden Fahrt.
+- **Gruppenfahrten:** Gesichert wird nur deine eigene Linie, nie die der anderen. Auf einem neuen Handy zeigt eine Gruppenfahrt
+  deshalb nur dich.
+- **Löschen** löscht überall: auf diesem Handy und im Konto (ohne Netz später). Auf anderen Geräten bleibt die Kopie.
+- **Ohne Netz** wartet eine Fahrt und wird später gesichert. Was der Server ablehnt (unter 2 Minuten, über 72 km/h im Schnitt,
+  GPS-Sprünge), steht auf der Kontoseite mit Grund.
+- **Konto löschen** entfernt alles vom Server. Die Fahrten auf dem Handy bleiben.
+
+Code: `js/backup.js` (zurückholen, löschen), `js/liga-sync.js` (hochladen; ein Upload dient Sicherung und Liga), Kontoseite in
+`js/liga-ui.js`. Prüfung: `python3 liga/test/backup_check.py`.
+
+---
+
 ## Liga: Wettbewerbe im Freundeskreis (optional)
 
 Wer mag, meldet sich unter **Liga** an und misst sich mit Freunden: Wer fährt im Monat die meisten Kilometer,
 die meisten Höhenmeter, das höchste Tempo, führt am längsten? Die Live-Gruppe braucht das nicht und läuft
 weiter ohne Konto.
 
-**Anmeldung:** E-Mail eingeben, Code aus der Mail eintippen, fertig. Ein neues Handy oder gelöschte Browserdaten
+**Anmeldung:** dasselbe Konto wie oben. E-Mail eingeben, Code aus der Mail eintippen, fertig. Ein neues Handy oder gelöschte Browserdaten
 sind kein Problem: gleiche Adresse, neuer Code, dasselbe Konto. Die Adresse selbst wird auf dem Server nicht
 gespeichert, nur ein Prüfwert.
 
@@ -354,7 +375,7 @@ Fahrt zeigen, teilst du sie ausdrücklich („Fahrten → Fahrt öffnen → In d
 Die Daten liegen bei Cloudflare, nicht Ende-zu-Ende verschlüsselt.
 
 **Einrichten (für dich als Betreiber):** [liga/DEPLOY.md](liga/DEPLOY.md). Ohne diese Schritte zeigt die App
-„Die Liga gibt es auf diesem Server nicht". Hintergrund und Entscheidungen: [liga/PLAN.md](liga/PLAN.md).
+„Konto und Liga gibt es auf diesem Server nicht". Hintergrund und Entscheidungen: [liga/PLAN.md](liga/PLAN.md).
 
 ---
 

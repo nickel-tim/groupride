@@ -26,7 +26,7 @@
   "vars": { "MAIL_FROM": "Groupride <login@nickeltim.de>" },
 
   // Branches other than main are built with "npx wrangler preview" and get their own address.
-  // They deliberately have no database and no mail sender: the league does not work there, so a test
-  // cannot touch the real league data.
+  // They deliberately have no database and no mail sender: account and league do not work there, so a test
+  // cannot touch the real data. How to add a test database: liga/DEPLOY.md, step 5.
   "previews": {}
 }

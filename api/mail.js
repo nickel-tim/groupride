@@ -11,12 +11,12 @@ import { HttpError } from './util.js';
 const TEXTS = {
     de: {
         subject: code => 'Dein Anmeldecode: ' + code,
-        body: code => 'Dein Code für die Gruppenausfahrt-Liga: ' + code + '\n\n' +
+        body: code => 'Dein Code für die Gruppenausfahrt: ' + code + '\n\n' +
                       'Er gilt 10 Minuten. Falls du ihn nicht angefordert hast, ignoriere diese Mail einfach.\n'
     },
     en: {
         subject: code => 'Your login code: ' + code,
-        body: code => 'Your code for the Gruppenausfahrt league: ' + code + '\n\n' +
+        body: code => 'Your code for Gruppenausfahrt: ' + code + '\n\n' +
                       'It is valid for 10 minutes. If you did not request it, simply ignore this e-mail.\n'
     }
 };

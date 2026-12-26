@@ -3,16 +3,18 @@
  * ============================================================
  * Runs in the background and must never disturb the ride:
  *   - Uploads wait in a queue (localStorage) and are made up for when there is a network.
- *   - Only counts if you are logged in and in at least one league (otherwise nothing is sent).
+ *   - Nothing is sent unless you are logged in and have switched the backup on ("Fahrten sichern")
+ *     or are in a league. One upload serves both: the backup (backup.js) and the league.
  *   - What has been uploaded is in liga:up { local ride ID: { state, sid, reason } }.
  *       state: wait (in the queue) | ok | rej (server refuses, reason in reason)
+ *              | off (was in the account and was deleted there: not sent again by itself)
  * ============================================================ */
 
 var LigaSync = (function () {
     'use strict';
 
     var K_UP = 'liga:up', K_LEAGUES = 'liga:leagues', K_AUTO = 'liga:auto', K_TACHO = 'liga:tacho', K_ST = 'liga:st', K_SEG = 'liga:seg';
-    var MAX_AGE = 395 * 86400000;
+    var MAX_AGE = 14.9 * 365 * 86400000;            // a little less than the server allows (api/rides.js)
     var listeners = [], flushing = false;
 
     function read(k, d) { var v = LigaApi.read(k); return v === null || v === undefined ? d : v; }
@@ -26,9 +28,11 @@ var LigaSync = (function () {
 
     function leagues() { return read(K_LEAGUES, []); }
     function setLeagues(l) { write(K_LEAGUES, l); }
-    function auto() { return read(K_AUTO, '1') !== '0'; }
+    /* One switch for backup and league. Never touched: on for members of a league (it needs the rides), otherwise off */
+    function auto() { var v = read(K_AUTO, null); return v === null ? leagues().length > 0 : v !== '0'; }
+    function autoSet() { return read(K_AUTO, null) !== null; }
     function setAuto(on) { write(K_AUTO, on ? '1' : '0'); }
-    function active() { return !!LigaApi.account() && leagues().length > 0; }
+    function active() { return !!LigaApi.account() && auto(); }
 
     function eligible(rec) {
         return !!rec && (rec.src === 'ride' || rec.src === 'gpx') && rec.dur >= 120000 && rec.dist >= 500 &&
@@ -40,14 +44,14 @@ var LigaSync = (function () {
         var rec = Rides.get(id);
         if (!eligible(rec)) return false;
         var s = status(id);
-        if (s && (s.state === 'ok' || s.state === 'rej')) return false;
+        if (s && (s.state === 'ok' || s.state === 'rej' || s.state === 'off')) return false;
         setUp(id, { state: 'wait' });
         return true;
     }
 
     /* After saving a ride: queue it and send it off */
     function rideSaved(rec) {
-        if (!active() || !auto() || !rec) return Promise.resolve();
+        if (!active() || !rec) return Promise.resolve();
         if (enqueue(rec.id)) { changed(); return flush(); }
         return Promise.resolve();
     }
@@ -73,6 +77,7 @@ var LigaSync = (function () {
             if (!rec) { setUp(id, null); return next(); }
             return LigaMetrics.build(rec, LigaApi.account().id).then(function (body) {
                 return LigaApi.call('POST', '/api/rides', body).then(function (r) {
+                    if (r.status === 200 && !Rides.get(id)) { setUp(id, null); return Backup.removeSid(body.id).then(next); }      // deleted while it was on its way
                     if (r.status === 200) { setUp(id, { state: 'ok', sid: body.id, dropped: r.dropped || [] }); changed(); return next(); }
                     if (r.status === 409 && r.reason === 'overlap') { setUp(id, { state: 'rej', reason: 'Zu dieser Zeit gibt es schon eine Fahrt.' }); changed(); return next(); }
                     if (r.status === 422) { setUp(id, { state: 'rej', reason: r.error }); changed(); return next(); }
@@ -142,7 +147,7 @@ var LigaSync = (function () {
 
     return {
         eligible: eligible, status: status, up: up, enqueue: enqueue, rideSaved: rideSaved, backfill: backfill,
-        pending: pending, flush: flush, auto: auto, setAuto: setAuto, active: active,
+        pending: pending, flush: flush, auto: auto, autoSet: autoSet, setAuto: setAuto, active: active,
         leagues: leagues, loadLeagues: loadLeagues, onChange: onChange, syncSegments: syncSegments,
         tacho: tacho, setTacho: setTacho, standing: standing, fetchStanding: fetchStanding, setUp: setUp
     };

@@ -65,12 +65,12 @@ with sync_playwright() as p:
 
     print('--- First start')
     ctx, pg = phone(); load(pg)
-    check('empty app: explains itself, one main button and the demo', vis(pg, '#homeFirst') and vis(pg, '#homeFirst [data-start]') and vis(pg, '#btnDemo') and not vis(pg, '#home'))
+    check('empty app: explains itself, one main button, no demo', vis(pg, '#homeFirst') and vis(pg, '#homeFirst [data-start]') and pg.locator('#homeFirst .btn').count() == 1 and 'Demo' not in txt(pg, '#homeFirst') and not vis(pg, '#home'))
     check('no tab bar, no invitation screen, no connection line', pg.locator('nav').count() == 0 and not vis(pg, '#joinView') and not vis(pg, '#net'))
-    check('both buttons are in the first screen', pg.evaluate(INSIDE, '#btnDemo')); shot(pg, 'first')
+    check('everything is in the first screen', pg.evaluate(INSIDE, '#homeFirst [data-start]') and pg.evaluate(INSIDE, '#firstLogin')); shot(pg, 'first')
 
     print('--- Demo')
-    pg.click('#btnDemo'); pg.wait_for_timeout(1500)
+    pg.click('#homeFirst [data-go="more"]'); check('the demo is in the profile, under help', vis(pg, '#btnSim')); pg.click('#btnSim'); pg.wait_for_timeout(1500)
     check('live screen with demo bar', vis(pg, '#rideLive') and vis(pg, '#simbar'))
     rows = pg.evaluate("[...document.querySelectorAll('.rrow')].map(e => [+/([\\d.]+)px/.exec(e.style.transform)[1], e.querySelector('.rname').textContent]).sort((a, b) => a[0] - b[0])")
     check('the group as a line: five riders, you are "Du", nobody covers another', len(rows) == 5 and 'Du' in [r[1] for r in rows] and all(rows[i + 1][0] - rows[i][0] >= 45 for i in range(4)), rows)
@@ -180,8 +180,8 @@ with sync_playwright() as p:
     check('invitation: the button is in the first screen', ps.evaluate(INSIDE, '#btnJoin')); shot(ps, 'small-join')
     check('auto follows the phone: dark', ps.evaluate('document.documentElement.dataset.theme') == 'dark')
     ps.click('#btnJoin'); ps.wait_for_timeout(600); check('without location the meeting point still works and says so', vis(ps, '#btnStart') and 'ohne Standort' in txt(ps, '#lobbyList'), txt(ps, '#lobbyList')); shot(ps, 'small-lobby')
-    ps.click('#v-lobby .x'); check('first start: both buttons in the first screen', ps.evaluate(INSIDE, '#btnDemo')); shot(ps, 'small-first')
-    ps.click('#btnDemo'); ps.wait_for_timeout(1200)
+    ps.click('#v-lobby .x'); check('first start: everything in the first screen', ps.evaluate(INSIDE, '#homeFirst [data-start]') and ps.evaluate(INSIDE, '#firstLogin')); shot(ps, 'small-first')
+    ps.click('#homeFirst [data-go="more"]'); ps.click('#btnSim'); ps.wait_for_timeout(1200)
     for lv in ('group', 'map'):
         ps.click('[data-lv="%s"]' % lv); ps.wait_for_timeout(300); check('live / %s: Halt, message and end inside the screen, no sideways scrolling' % lv, all(ps.evaluate(INSIDE, s) for s in ('#btnHalt', '#btnMsg', '#btnStop')) and ps.evaluate("document.documentElement.scrollWidth <= innerWidth")); shot(ps, 'small-' + lv)
     check('dark: everything stays readable', not ps.evaluate(CONTRAST), ps.evaluate(CONTRAST)); ctx3.close()

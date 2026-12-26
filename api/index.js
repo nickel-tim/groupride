@@ -7,6 +7,7 @@ import { HttpError, json, bad, q1 } from './util.js';
 import { authenticate, readSigned, startLogin, verifyLogin, myAccount, updateAccount, removeDevice, deleteAccount } from './auth.js';
 import * as R from './rides.js';
 import * as L from './leagues.js';
+import SCHEMA from '../liga/migrations/0001_init.sql';
 
 const MAX_BODY = 512 * 1024;
 
@@ -61,6 +62,19 @@ function health(env) {
     };
 }
 
+/* ONLY FOR THE TEST DATABASE of branch previews (AUTO_SCHEMA=1): create the tables on first use.
+   The real database gets them by migration, see liga/DEPLOY.md. */
+let schemaReady = null;
+function testSchema(env) {
+    if (env.AUTO_SCHEMA !== '1' || !env.DB) return null;
+    if (!schemaReady) {
+        const list = SCHEMA.split(';').map(s => s.trim()).filter(Boolean)
+            .map(s => env.DB.prepare(s.replace(/^CREATE (TABLE|INDEX|UNIQUE INDEX) /i, 'CREATE $1 IF NOT EXISTS ')));
+        schemaReady = env.DB.batch(list).catch(e => { schemaReady = null; throw e; });
+    }
+    return schemaReady;
+}
+
 async function handle(request, env) {
     const url = new URL(request.url);
     const route = ROUTES.find(r => r[0] === request.method && r[1].test(url.pathname));
@@ -78,6 +92,7 @@ async function handle(request, env) {
     }
     const ctx = { env, url, request, body, m: url.pathname.match(pattern) };
     if (opts.anon) return fn(ctx);
+    await testSchema(env);
     if (opts.open) ctx.key = await readSigned(request, env, bytes);
     else ctx.auth = await authenticate(request, env, bytes);
     return fn(ctx);

@@ -10,8 +10,8 @@ import { bad, denied, missing, rejected, HttpError, q1, qa, run, stmt, cleanText
 const MIN_POINTS = 40, MAX_POINTS = 40000, MIN_DUR_MS = 120000, MIN_DIST_M = 500;
 const MAX_JUMP_SPEED = 100;              // m/s between two points (for gaps <= 30 s)
 const MAX_AVG_SPEED = 20;                // m/s moving average, 72 km/h
-const MAX_PER_DAY = 20;
-const MAX_AGE_MS = 400 * 86400000;
+const MAX_PER_DAY = 100;                 // the first backup sends all previous rides at once
+const MAX_AGE_MS = 15 * 365 * 86400000;  // old rides are not scored, but they belong into the backup
 const MAX_BODY = 400 * 1024;
 const MAX_STEPS = 12000;                 // this many point pairs we check at most (CPU budget)
 

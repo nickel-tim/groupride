@@ -44,7 +44,7 @@ var LigaApi = (function () {
             return res.text().then(function (t) {
                 var out;
                 try { out = JSON.parse(t); } catch (e) { out = null; }
-                if (!out) return { status: res.status, unavailable: true, error: T('Die Liga gibt es auf diesem Server nicht.') };
+                if (!out) return { status: res.status, unavailable: true, error: T('Konto und Liga gibt es auf diesem Server nicht.') };
                 out.status = res.status;
                 if (res.status === 401 && (out.code === 'unknown_key' || out.code === 'bad_sig') && acct) { setAccount(null); }
                 if (res.status >= 400 && !out.error) out.error = 'Fehler {n}';
@@ -57,14 +57,14 @@ var LigaApi = (function () {
     /* ---- Login ---- */
     function start(email) { return call('POST', '/api/auth/start', { email: email, lang: I18n.lang() }); }     // the mail is written in the app language
     function verify(email, code, profile) {
-        var b = { email: email, code: code };
+        var ua = navigator.userAgent, b = { email: email, code: code, label: /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Computer' };     // to tell the devices apart in the list
         if (profile) { b.name = profile.name; b.emoji = profile.emoji; b.color = profile.color; }
         return call('POST', '/api/auth/verify', b).then(function (r) {
             if (r.status === 200 && r.account) setAccount(r.account);
             return r;
         });
     }
-    /* Log this device out: key and all local league data gone. The account remains. */
+    /* Log this device out: key and all local account data gone. The account and the rides on this phone remain. */
     function logout() {
         return LigaId.reset().then(function () {
             try {

@@ -61,7 +61,21 @@ automatischen Build fehlt dem Token meist das Recht für D1.
 
 **Branches testen:** Andere Branches als `main` baut Cloudflare mit `npx wrangler preview`. Jeder bekommt
 eine eigene Adresse, die Live-Seite bleibt unverändert. Der leere Block `previews` in `wrangler.jsonc`
-sorgt dafür, dass die Vorschau keine Datenbank hat: Die Liga geht dort nicht, alles andere schon.
+sorgt dafür, dass die Vorschau keine Datenbank hat: Konto und Liga gehen dort nicht, alles andere schon.
+
+**Konto und Liga in der Vorschau testen:** Dafür braucht es eine eigene, leere D1-Datenbank (nie die echte). Im
+Cloudflare-Dashboard unter *Storage & Databases → D1* anlegen, z. B. `groupride-test`, und die ID eintragen:
+
+```jsonc
+"previews": {
+  "d1_databases": [{ "binding": "DB", "database_name": "groupride-test", "database_id": "<ID der Testdatenbank>" }],
+  "vars": { "AUTO_SCHEMA": "1", "DEV_MAIL": "1", "AUTH_SECRET": "<beliebiger Text ab 16 Zeichen, nur für Tests>" }
+}
+```
+
+`AUTO_SCHEMA` legt die Tabellen beim ersten Aufruf selbst an. `DEV_MAIL` zeigt den Anmeldecode auf dem Bildschirm statt ihn zu
+mailen: **Wer die Vorschau-Adresse kennt, kommt dort in jedes Konto.** Also nur mit ausgedachten Fahrten testen und beide
+Werte nie in den oberen Teil der `wrangler.jsonc` schreiben.
 
 ## 6. Prüfen
 
@@ -74,7 +88,7 @@ Erwartet: `{"ok":true,"db":true,"secret":true,"mail":"resend"}`. Steht bei `mail
 `dev`, ist die Entwicklungskonfiguration deployt worden – sofort korrigieren** (dann steht der
 Anmeldecode in der Antwort).
 
-Danach in der App: Reiter **Liga** → E-Mail → Code aus der Mail → Konto ist angelegt.
+Danach in der App: **Profil → Konto** → E-Mail → Code aus der Mail → Konto ist angelegt.
 
 ## Lokal ausprobieren (ohne Cloudflare, ohne Mail)
 
@@ -91,6 +105,7 @@ Tests (bei laufendem `wrangler dev`):
 ```bash
 node liga/test/api_test.mjs          # API: Anmeldung, Fahrten, Ligen, Zeiträume, Rechte
 python3 liga/test/ui_check.py        # Oberfläche im Browser, zwei "Handys"
+python3 liga/test/backup_check.py    # Konto und Sicherung, altes und neues Handy
 python3 liga/test/metrics_check.py   # Kennzahlen mit bekannten Werten (ohne Server)
 python3 liga/test/schema_check.py    # Datenbank-Schema
 ```
