@@ -37,8 +37,9 @@ var Summary = (function () {
             var an = sess.an;
             an.scanClimbs();
             var ord = an.order();
-            var mine = data.riders[meId] || data.riders[Object.keys(data.riders)[0]];
-            var own = Track.stats(Track.smooth(mine ? mine.pts : Rides.unpack(rec), 2));
+            // Your numbers from your own full track (the group recording is thinner), so that they match the ride list.
+            // stats() smooths itself; smoothing twice would cut the distance short.
+            var own = Track.stats(Rides.unpack(rec));
 
             var total = 0;
             ord.forEach(function (r) { total += r.frontMs; });
@@ -93,12 +94,30 @@ var Summary = (function () {
     /* ---------- Display (HTML) ---------- */
     function tile(v, l) { return '<div class="sumtile"><b class="num">' + v + '</b><span>' + l + '</span></div>'; }
 
+    /* The first three as they stood at the end, on the podium: 2 - 1 - 3 */
+    function podium(d) {
+        var W = 390, top = d.riders.slice(0, 3), INK = '#12142b';
+        var slot = [{ x: 137, y: 116, s: 100 }, { x: 20, y: 160, s: 84 }, { x: 253, y: 174, s: 84 }];
+        var p = top.map(function (r, i) {
+            var q = slot[i], cx = q.x + 58.5;
+            return '<path d="M' + q.x + ' ' + q.y + 'h117v' + (240 - q.y) + 'h-117z" fill="' + (i ? '#2436e8' : INK) + '"/>' +
+                   UI.jerseyAt(cx - q.s / 2, q.y - q.s * 0.96, q.s, r.color, r.emoji, INK) +
+                   '<text x="' + cx + '" y="' + (q.y + 36) + '" font-size="32" text-anchor="middle" fill="#fff">' + (i + 1) + '</text>' +
+                   '<text class="pn" x="' + cx + '" y="' + (q.y + 57) + '" font-size="16" text-anchor="middle" fill="#fff">' + esc(r.me ? T('Du') : r.name.slice(0, 12)) + '</text>';
+        }).join('');
+        return '<svg class="podium" viewBox="0 14 ' + W + ' 226" role="img" aria-label="' +
+               esc(top.map(function (r, i) { return (i + 1) + '. ' + r.name; }).join(', ')) + '">' + p + '</svg>';
+    }
+
     function html(d) {
-        var o = d.own, out = [];
-        out.push('<div class="sumttl">' + esc(d.name) + '</div><div class="sumsub">' + fmtDate(d.start) +
-                 (d.src === 'sim' ? ' · ' + T('Simulation') : '') + '</div>');
+        var o = d.own, out = [], place = 0;
+        d.riders.forEach(function (r) { if (r.me) place = r.rank; });
+        out.push('<div class="sumhero"><div class="sumttl">' + (d.src === 'gpx' ? esc(d.name) : T('Im Ziel')) + '</div>' +
+                 '<div class="sumsub">' + (d.src === 'gpx' ? '' : esc(d.name) + '<br>') + (d.group ? T('{n} Fahrer', { n: d.riders.length }) + (place > 3 ? ' · ' + T('du bist {n}.', { n: place }) : '') : fmtDate(d.start)) + '</div>' +
+                 '<button class="sumx" aria-label="' + esc(T('Schließen')) + '">×</button>' +
+                 (d.group ? podium(d) : '<div class="sumsolo num">' + UI.fmtDist(o.dist) + '</div>') + '</div><div class="sumin">');
         out.push('<div class="sumgrid">' + tile(UI.fmtDist(o.dist), T('Strecke')) + tile(UI.fmtDur(o.moving || o.dur), T('Fahrzeit')) +
-                 tile(kmhOf(o.avg), T('Ø km/h')) + tile('+' + Math.round(o.gain), T('Höhenmeter')) +
+                 tile(kmhOf(o.avg), T('Ø km/h')) + tile(String(Math.round(o.gain)), T('Höhenmeter')) +
                  tile(kmhOf(o.max), T('Spitze km/h')) + tile(UI.fmtDur(o.dur), T('Gesamtzeit')) + '</div>');
         out.push('<div class="sumsvg" id="sumThumb"></div>');
 
@@ -106,10 +125,9 @@ var Summary = (function () {
             out.push('<h2>' + T('Führungsarbeit') + '</h2>');
             var max = Math.max.apply(null, d.riders.map(function (r) { return r.frontMs; })) || 1;
             d.riders.filter(function (r) { return r.frontMs > 0; }).sort(function (a, b) { return b.frontMs - a.frontMs; }).forEach(function (r) {
-                out.push('<div class="sumbar">' + (r.emoji ? '<span class="rdot em" style="background:' + r.color + '">' + Emo.img(r.emoji) + '</span>'
-                                                              : '<span class="rdot" style="background:' + r.color + '"></span>') + '<span class="nm">' + esc(r.name) +
-                         (r.me ? ' (' + T('du') + ')' : '') + '</span><span class="num">' + UI.fmtDur(r.frontMs) + ' · ' + Math.round(r.share * 100) +
-                         ' %</span><i style="width:' + Math.round(100 * r.frontMs / max) + '%;background:' + r.color + '"></i></div>');
+                out.push('<div class="sumbar">' + UI.jersey(r.color, r.emoji) + '<span class="nm">' + esc(r.name) +
+                         (r.me ? ' (' + T('du') + ')' : '') + '</span><span class="num">' + Math.round(r.share * 100) + ' % · ' + UI.fmtDur(r.frontMs) +
+                         '</span><i style="width:' + Math.round(100 * r.frontMs / max) + '%;background:' + r.color + '"></i></div>');
             });
         }
 
@@ -143,6 +161,7 @@ var Summary = (function () {
             });
             d.records.forEach(function (r) { out.push('<div class="sumhl">' + Emo.img('🏆') + ' ' + T('Rekord:') + ' <b>' + esc(T(r)) + '</b></div>'); });
         }
+        out.push('</div>');
         return out.join('');
     }
 
@@ -164,40 +183,41 @@ var Summary = (function () {
             parts.push('<path d="' + path + '" fill="none" stroke="' + t.color + '" stroke-width="' + (t.me ? 3.5 : 2) + '" stroke-linecap="round" stroke-linejoin="round" opacity="' + (t.me ? 1 : 0.8) + '"/>');
         });
         var s = xy[order[order.length - 1]][0], e = xy[order[order.length - 1]][xy[order[order.length - 1]].length - 1];
-        parts.push('<circle cx="' + (s.x * k + ox).toFixed(1) + '" cy="' + (oy - s.y * k).toFixed(1) + '" r="5" fill="#0d1214" stroke="#e8f0f2" stroke-width="2.5"/>');
-        parts.push('<rect x="' + (e.x * k + ox - 5).toFixed(1) + '" y="' + (oy - e.y * k - 5).toFixed(1) + '" width="10" height="10" fill="#e8f0f2"/>');
+        parts.push('<circle cx="' + (s.x * k + ox).toFixed(1) + '" cy="' + (oy - s.y * k).toFixed(1) + '" r="5" fill="#12142b" stroke="#ffffff" stroke-width="2.5"/>');
+        parts.push('<rect x="' + (e.x * k + ox - 5).toFixed(1) + '" y="' + (oy - e.y * k - 5).toFixed(1) + '" width="10" height="10" fill="#ffffff"/>');
         return parts.join('');
     }
 
     /* ---------- Image (SVG -> PNG) ---------- */
     function cardSvg(d) {
         var W = 720, o = d.own, y = 0, p = [];
-        var FONT = 'Barlow, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif';
+        var FONT = '-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif';
         function svgText(x, yy, txt, size, fill, weight, anchor) {
             return '<text x="' + x + '" y="' + yy + '" font-family="' + FONT + '" font-size="' + size + '" fill="' + fill + '" font-weight="' + (weight || 400) +
                    '"' + (anchor ? ' text-anchor="' + anchor + '"' : '') + '>' + esc(txt) + '</text>';
         }
-        p.push(svgText(40, 70, d.name, 40, '#e8f0f2', 600));
-        p.push(svgText(40, 104, fmtDate(d.start) + (d.src === 'sim' ? ' · ' + T('Simulation') : ''), 22, '#93a7af'));
+        p.push('<rect width="' + W + '" height="122" fill="#ffd400"/>');
+        p.push(svgText(40, 64, d.name, 42, '#12142b', 800));
+        p.push(svgText(40, 98, fmtDate(d.start) + (d.src === 'sim' ? ' · ' + T('Simulation') : ''), 22, '#12142b', 600));
         var tiles = [[UI.fmtDist(o.dist), T('Strecke')], [UI.fmtDur(o.moving || o.dur), T('Fahrzeit')], [kmhOf(o.avg), T('Ø km/h')], ['+' + Math.round(o.gain), T('Höhenmeter')]];
         tiles.forEach(function (t, i) {
             var x = 40 + i * 165;
-            p.push('<rect x="' + x + '" y="136" width="153" height="96" rx="12" fill="#151d21"/>');
-            p.push(svgText(x + 76, 190, t[0], 34, '#ffffff', 300, 'middle'));
-            p.push(svgText(x + 76, 218, t[1], 17, '#93a7af', 400, 'middle'));
+            p.push('<rect x="' + x + '" y="136" width="153" height="96" rx="12" fill="#23264a"/>');
+            p.push(svgText(x + 76, 190, t[0], 34, '#ffffff', 800, 'middle'));
+            p.push(svgText(x + 76, 218, t[1], 17, '#c3c8e8', 400, 'middle'));
         });
-        p.push('<rect x="40" y="252" width="640" height="330" rx="14" fill="#151d21"/>');
+        p.push('<rect x="40" y="252" width="640" height="330" rx="14" fill="#23264a"/>');
         p.push('<g transform="translate(40 252)">' + thumbSvg(d, 640, 330) + '</g>');
         y = 626;
         if (d.group) {
-            p.push(svgText(40, y, T('FÜHRUNGSARBEIT'), 18, '#5f7379', 600)); y += 14;
+            p.push(svgText(40, y, T('FÜHRUNGSARBEIT'), 18, '#a0a6cf', 600)); y += 14;
             var max = Math.max.apply(null, d.riders.map(function (r) { return r.frontMs; })) || 1;
             d.riders.filter(function (r) { return r.frontMs > 0; }).sort(function (a, b) { return b.frontMs - a.frontMs; }).slice(0, 5).forEach(function (r) {
                 y += 34;
                 p.push('<circle cx="52" cy="' + (y - 8) + '" r="' + (r.emoji ? 11 : 7) + '" fill="' + r.color + '"/>');
                 if (r.emoji) p.push(Emo.svg(r.emoji, 52, y - 8, 17));      // data URI in the SVG: also works in the image export
-                p.push(svgText(r.emoji ? 74 : 70, y, r.name + (r.me ? ' (' + T('du') + ')' : ''), 22, '#e8f0f2'));
-                p.push(svgText(680, y, Math.round(r.share * 100) + ' %', 22, '#93a7af', 400, 'end'));
+                p.push(svgText(r.emoji ? 74 : 70, y, r.name + (r.me ? ' (' + T('du') + ')' : ''), 22, '#ffffff'));
+                p.push(svgText(680, y, Math.round(r.share * 100) + ' %', 22, '#c3c8e8', 400, 'end'));
                 p.push('<rect x="70" y="' + (y + 6) + '" width="' + (610 * r.frontMs / max) + '" height="6" rx="3" fill="' + r.color + '"/>');
                 y += 12;
             });
@@ -215,19 +235,19 @@ var Summary = (function () {
             return '<polygon points="' + [cx - 10, cy + 9, cx, cy - 10, cx + 10, cy + 9].join(',') + '" fill="' + col + '"/>';     // climb
         }
         var lines = [];
-        d.efforts.filter(function (e) { return e.isPB; }).slice(0, 3).forEach(function (e) { lines.push({ k: 'star', c: '#f2b01e', t: e.name + ' · ' + UI.fmtDur(e.ms) + ' – ' + T('Bestzeit') }); });
-        d.records.slice(0, 2).forEach(function (r) { lines.push({ k: 'star', c: '#f2b01e', t: T('Rekord:') + ' ' + T(r) }); });
-        if (d.bigAttack) lines.push({ k: 'bolt', c: '#ffb02e', t: T('Größter Antritt:') + ' ' + d.bigAttack.name + ' +' + d.bigAttack.gain + ' m' });
-        if (d.climbs.length && d.climbs[0].ranking.length) lines.push({ k: 'tri', c: '#7ed957', t: T('Anstieg {n}', { n: d.climbs[0].no }) + ': ' + d.climbs[0].ranking[0].name + ' ' + UI.fmtDur(d.climbs[0].ranking[0].ms) });
+        d.efforts.filter(function (e) { return e.isPB; }).slice(0, 3).forEach(function (e) { lines.push({ k: 'star', c: '#ffd400', t: e.name + ' · ' + UI.fmtDur(e.ms) + ' – ' + T('Bestzeit') }); });
+        d.records.slice(0, 2).forEach(function (r) { lines.push({ k: 'star', c: '#ffd400', t: T('Rekord:') + ' ' + T(r) }); });
+        if (d.bigAttack) lines.push({ k: 'bolt', c: '#ffd400', t: T('Größter Antritt:') + ' ' + d.bigAttack.name + ' +' + d.bigAttack.gain + ' m' });
+        if (d.climbs.length && d.climbs[0].ranking.length) lines.push({ k: 'tri', c: '#5fd99a', t: T('Anstieg {n}', { n: d.climbs[0].no }) + ': ' + d.climbs[0].ranking[0].name + ' ' + UI.fmtDur(d.climbs[0].ranking[0].ms) });
         if (lines.length) {
-            p.push(svgText(40, y, T('HIGHLIGHTS'), 18, '#5f7379', 600)); y += 14;
-            lines.slice(0, 5).forEach(function (l) { y += 36; p.push(icon(l.k, 52, y - 8, l.c)); p.push(svgText(76, y, l.t, 22, '#e8f0f2')); });
+            p.push(svgText(40, y, T('HIGHLIGHTS'), 18, '#a0a6cf', 600)); y += 14;
+            lines.slice(0, 5).forEach(function (l) { y += 36; p.push(icon(l.k, 52, y - 8, l.c)); p.push(svgText(76, y, l.t, 22, '#ffffff')); });
             y += 16;
         }
-        p.push(svgText(40, y + 40, 'Gruppenausfahrt', 18, '#5f7379', 600));
+        p.push(svgText(40, y + 40, 'Gruppenausfahrt', 18, '#a0a6cf', 600));
         var H = y + 64;
         return { W: W, H: H, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' +
-                 '<rect width="' + W + '" height="' + H + '" fill="#0d1214"/>' + p.join('') + '</svg>' };
+                 '<rect width="' + W + '" height="' + H + '" fill="#12142b"/>' + p.join('') + '</svg>' };
     }
 
     function toPng(card) {

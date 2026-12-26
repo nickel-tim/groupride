@@ -96,7 +96,7 @@ var LigaUI = (function () {
                  T('<input type="email" id="lgEmail" autocomplete="email" inputmode="email" placeholder="du@beispiel.de" value="') + esc(l.email) + '">' +
                  btn('login-start', T('Code per E-Mail senden'), '', 'go') +
                  T('<div class="note">Die Adresse dient nur dazu, dir einen Code zu schicken und dich auf einem neuen Gerät wiederzuerkennen. ') +
-                 T('Gespeichert wird nur ein Prüfwert, nicht die Adresse. Dein Name, dein Symbol und deine Farbe kommen aus „Mehr“.</div>');
+                 T('Gespeichert wird nur ein Prüfwert, nicht die Adresse. Dein Name, dein Symbol und deine Farbe kommen aus „Ich“.</div>');
         } else {
             h += T('<div class="note">Ein 6-stelliger Code wurde an <b>') + esc(l.email) + T('</b> geschickt (10 Minuten gültig).</div>') +
                  (l.dev ? T('<div class="note lg-ok">Entwicklungsmodus: Code ') + esc(l.dev) + '</div>' : '') +
@@ -203,13 +203,17 @@ var LigaUI = (function () {
 
     function rowsHtml(rows, cat, meId, limit) {
         var ranked = rows.filter(function (r) { return r.rank !== null; }), none = rows.filter(function (r) { return r.rank === null; });
+        // Bar = value against the leader; if small is better (times), against the best one
+        function val(r) { return cat === '_total' ? r.points : r.v; }
+        var c = LigaCats.get ? LigaCats.get(cat) : null, small = !!c && LigaCats.smaller(c), ref = ranked.length ? val(ranked[0]) : 0;
+        function pct(r) { var v = val(r); return !(v > 0) || !(ref > 0) ? 0 : Math.round(100 * Math.min(1, small ? ref / v : v / ref)); }
         var h = ranked.slice(0, limit || 50).map(function (r) {
-            return '<div class="lg-row' + (r.id === meId ? ' me' : '') + '"><span class="lg-rk num">' + r.rank + '</span>' + emo(r.emoji) +
+            return '<div class="lg-row' + (r.id === meId ? ' me' : '') + '" style="--w:' + pct(r) + '%' + (r.id === meId ? ';--c:#ffd400' : '') + '"><span class="lg-rk num">' + r.rank + '</span>' + emo(r.emoji) +
                    '<span class="lg-nm">' + esc(r.name) + '</span><span class="lg-v num">' + esc(cat === '_total' ? T('{n} P.', { n: Math.round(r.points) }) : LigaCats.format(cat, r.v)) + '</span></div>';
         }).join('');
         if (!ranked.length) h = T('<div class="lg-none">Noch keine Wertung.</div>');
         else if (none.length) h += '<div class="lg-none">' + T('ohne Wertung:') + ' ' + none.map(function (r) { return esc(r.name); }).join(', ') + '</div>';
-        return h;
+        return '<div class="lg-board">' + h + '</div>';
     }
 
     function tabStand(ov) {

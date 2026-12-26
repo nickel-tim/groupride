@@ -26,10 +26,10 @@ var Msg = (function () {
     'use strict';
 
     var CODES = {
-        stop:   { e: '🛑', t: 'Halt!',          urgent: true },
-        wait:   { e: '⏳', t: 'Bitte warten' },
+        stop:   { e: '🛑', t: 'Halt!',          s: 'Halt', urgent: true },
+        wait:   { e: '⏳', t: 'Bitte warten', s: 'Warten' },
         flat:   { e: '🔧', t: 'Panne',          urgent: true },
-        danger: { e: '⚠️', t: 'Vorsicht!',      urgent: true },
+        danger: { e: '⚠️', t: 'Vorsicht!',      s: 'Vorsicht', urgent: true },
         help:   { e: '🚨', t: 'Hilfe!',         urgent: true, confirm: true },
         slow:   { e: '🐢', t: 'Langsamer' },
         fast:   { e: '🚀', t: 'Schneller' },
@@ -120,17 +120,18 @@ var Msg = (function () {
     }
 
     /* ---------------- Interface ---------------- */
-    function btn(code, big) {
+    /* short: shorter word for the narrow row on the speedometer */
+    function btn(code, short) {
         var c = CODES[code];
         return '<button data-msg="' + code + '" aria-label="' + esc(T(c.t)) + '"' + (c.urgent ? ' class="urg"' : '') + '>' +
-               '<span class="mem">' + Emo.img(c.e) + '</span>' + (big ? '<span class="mlb">' + esc(T(c.t)) + '</span>' : '') + '</button>';
+               '<span class="mem">' + Emo.img(c.e) + '</span>' + '<span class="mlb">' + esc(T(short || c.t)) + '</span>' + '</button>';
     }
 
     /* Draw the buttons (again after a language switch) */
     function renderButtons() {
-        $('quickRow').innerHTML = QUICK.map(function (k) { return btn(k, false); }).join('') +
-            '<button id="msgMore" aria-label="' + esc(T('Alle Nachrichten')) + '"><span class="mem">' + Emo.img('💬') + '</span></button>';
-        $('msgGrid').innerHTML = ORDER.map(function (k) { return btn(k, true); }).join('');
+        $('quickRow').innerHTML = QUICK.map(function (k) { return btn(k, CODES[k].s); }).join('') +
+            '<button id="msgMore" aria-label="' + esc(T('Alle Nachrichten')) + '"><span class="mem">' + Emo.img('💬') + '</span><span class="mlb">' + esc(T('Mehr')) + '</span></button>';
+        $('msgGrid').innerHTML = ORDER.map(function (k) { return btn(k); }).join('');
     }
 
     function init(c) {
@@ -149,6 +150,9 @@ var Msg = (function () {
         $('msgPanel').addEventListener('click', function (e) { if (e.target === this) { this.hidden = true; disarm(); } });
     }
 
-    return { init: init, render: renderButtons, send: send, receive: receive, label: label, text: text, html: html, CODES: CODES,
+    /* Take away what is still on screen (the ride is over) */
+    function clear() { var b = $('msgBanner'); if (b) b.innerHTML = ''; }
+
+    return { clear: clear, init: init, render: renderButtons, send: send, receive: receive, label: label, text: text, html: html, CODES: CODES,
              _reset: function () { seen = {}; lastFrom = {}; cooldownUntil = 0; disarm(); } };
 })();

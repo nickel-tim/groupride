@@ -50,6 +50,13 @@ var Rides = (function () {
         return d;
     }
 
+    /* Distance as the summary, records and league count it: a recorded track is freed from GPS
+       noise first. The raw sum is up to a quarter too long (see track.js), and the list must not
+       say something else than the summary. Plans and routes without noise stay as they are. */
+    function ridden(o) {
+        return (o.src || 'ride') === 'plan' ? distanceOf(o.pts) : Track.stats(o.pts).dist;
+    }
+
     function fmtDate(t) {
         var d = new Date(t);
         return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '. ' +
@@ -71,7 +78,7 @@ var Rides = (function () {
             id: id, src: o.src || 'ride',
             name: o.name || ((o.src === 'sim' ? T('Simulation') : T('Ausfahrt')) + ' ' + fmtDate(o.pts[0].t)),
             start: o.pts[0].t, dur: o.pts[o.pts.length - 1].t - o.pts[0].t,
-            dist: Math.round(distanceOf(o.pts)), n: o.pts.length,
+            dist: Math.round(ridden(o)), n: o.pts.length,
             p: pack(o.pts)
         };
         if (o.x) rec.x = o.x;               // extra data of the recording, e.g. { coffee: 2 } for the league

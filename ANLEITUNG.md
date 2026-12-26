@@ -4,13 +4,13 @@ Eine Seite, ein Link. Wer ihn öffnet, ist dabei: keine Installation, kein Konto
 
 ## Was sie zeigt
 
-Unten vier Reiter – nach dem Moment geordnet, in dem du sie brauchst: **Ausfahrt · Fahrten · Liga · Mehr**.
+Unten vier Reiter – nach dem Moment geordnet, in dem du sie brauchst: **Ausfahrt · Fahrten · Liga · Ich**.
 
 **Ausfahrt** – der Bildschirm für unterwegs, in zwei Zuständen:
 
-- *Bereit* (vor dem Start): ein großer **Ausfahrt starten**-Knopf, darunter die Gruppe (Link teilen, QR-Code, neue Gruppe), ein **Ghost** (eine gespeicherte Fahrt als grauer Mitfahrer), eine **Route** (als Linie auf Karte und Profil) und **Ausprobieren** (Simulation). Ein Streifen zeigt, als wer du fährst; ein Tipp öffnet das Profil.
-- *Unterwegs*: oben immer dein Tempo und dein Rang (und eine Zeile mit Segment bzw. Liga-Stand, wenn es etwas zu zeigen gibt), darunter ein Umschalter **Kompass · Karte · Profil · Ereignisse**, unten die Schnellnachrichten und **Ausfahrt beenden** (Tipp plus Rückfrage). Die Ansicht bleibt beim nächsten Start gewählt.
-  - **Kompass** – Richtung und Entfernung zu jedem, darunter alle Fahrer mit Tempo und Lücke in Metern *und* Sekunden. ▲/▼ sagt, wer vor und wer hinter dir ist. Unter der Liste: **Einladen** und **QR-Code**.
+- *Bereit* (vor dem Start): oben die gewählte Route als Bild, darunter ein großer **Losfahren**-Knopf, **Mitfahrer einladen** und **QR-Code**. Als Zeilen folgen **Route** (als Linie auf Karte und Profil), **Ghost** (eine gespeicherte Fahrt als grauer Mitfahrer), dein Trikot und die Simulation zum Testen ohne GPS.
+- *Unterwegs*: oben immer dein Tempo und dein Rang (und eine Zeile mit Segment bzw. Liga-Stand, wenn es etwas zu zeigen gibt), darunter der nächste Anstieg (wenn einer ansteht) und ein Umschalter **Straße · Karte · Profil · Ereignisse**, unten die Schnellnachrichten und **Ausfahrt beenden** (Tipp plus Rückfrage; danach öffnet sich die Bilanz von selbst, auch nach einer Simulation). Die Ansicht bleibt beim nächsten Start gewählt.
+  - **Straße** – alle in Fahrreihenfolge auf einem Streifen Asphalt, der Führende oben, jeder mit Tempo und Lücke in Metern *und* Sekunden. Der Abstand der Zeilen wächst mit der Lücke, aber niemand verdeckt einen anderen. Darunter: **Einladen** und **QR-Code**. Der runde Knopf neben deinem Rang schaltet den **Kompass** dazu: Richtung und Entfernung zu jedem.
   - **Karte** – die Streckenachse als glatte Kurve, darauf jeder Fahrer mit Rang, Richtungsmarke und Lücke. „Alle“ zeigt die ganze Gruppe, „Ich“ hält dich in der Mitte, „Nord“/„Kurs“ legt die Ausrichtung fest, optional mit Straßenkarte und Profilstreifen.
   - **Profil** – Höhenprofil mit allen Fahrern und die Bergsprints (Zeit und Höhenmeter pro Stunde je Anstieg).
   - **Ereignisse** – Führungsarbeit pro Fahrer, dazu Überholvorgänge, Antritte, Abrisse und Nachrichten mit Uhrzeit.
@@ -19,7 +19,7 @@ Unten vier Reiter – nach dem Moment geordnet, in dem du sie brauchst: **Ausfah
 
 **Liga** – der optionale Wettbewerb mit Freunden (siehe unten).
 
-**Mehr** – **Ich** (Name, Farbe, Symbol), **Anzeige** (Sonnenmodus, Sprache), **Liga-Konto** (Geräte, Abmelden, Konto löschen), **Daten sichern** (GPX, JSON), **Verbindung und Datenschutz** (unter „Erweitert“ der eigene Relay).
+**Ich** – dein Trikot (Name, Farbe, Symbol), **Darstellung** (Auto folgt dem Handy, Sonne, Nacht; Sprache), **Liga-Konto** (Geräte, Abmelden, Konto löschen), **Daten sichern** (GPX, JSON), **Verbindung und Datenschutz** (unter „Erweitert“ der eigene Relay).
 
 ---
 
@@ -28,7 +28,7 @@ Unten vier Reiter – nach dem Moment geordnet, in dem du sie brauchst: **Ausfah
 Lade **eine** dieser Varianten auf deinen Webspace:
 
 - **`ausfahrt.html`** — alles in einer Datei. Hochladen, fertig.
-- **Der Ordner** (`index.html`, `css/`, `js/`) — wenn du am Code weiterbasteln willst. `python3 build.py` baut daraus wieder die Einzeldatei.
+- **Der Ordner** (`index.html`, `css/`, `js/`, `fonts/`) — wenn du am Code weiterbasteln willst. `python3 build.py` baut daraus wieder die Einzeldatei.
 
 **HTTPS ist Pflicht.** Ohne verschlüsselte Verbindung geben Browser weder GPS noch Kompass frei, und die Verschlüsselung (`crypto.subtle`) fehlt ebenfalls. Kein Sonderfall der App — das ist Browser-Politik.
 
@@ -37,10 +37,12 @@ Lade **eine** dieser Varianten auf deinen Webspace:
 ## Erste Ausfahrt
 
 1. Seite öffnen. Beim ersten Aufruf wird automatisch ein Gruppenschlüssel erzeugt und an die Adresse gehängt (hinter dem `#`).
-2. Unter **Mehr → Ich** Namen, Farbe und Symbol setzen.
-3. Auf **Ausfahrt** unter „Gruppe“ **Link teilen** — per WhatsApp, Signal, wie auch immer. Alle öffnen ihn. Steht jemand neben dir: **QR-Code zeigen** und die Kamera des anderen Handys draufhalten.
-4. Jeder tippt **Ausfahrt starten** und erlaubt Standort (iOS fragt zusätzlich nach Bewegungssensoren).
+2. Unter **Ich** Namen, Farbe und Symbol setzen.
+3. Auf **Ausfahrt** **Mitfahrer einladen** — per WhatsApp, Signal, wie auch immer. Alle öffnen ihn. Steht jemand neben dir: **QR-Code** und die Kamera des anderen Handys draufhalten.
+4. Jeder tippt **Losfahren** und erlaubt Standort (iOS fragt zusätzlich nach Bewegungssensoren).
 5. Losfahren.
+
+**Einladung:** Wer deinen Link zum ersten Mal öffnet, sieht „{Dein Name} lädt dich ein“, trägt seinen Namen ein und wählt ein Trikot. Dein Name steht dafür als `&n=…` im Link, hinter dem `#`, also ohne dass ein Server ihn sieht. Hast du noch keinen Namen gesetzt, fehlt er einfach. Ältere Links ohne `n` funktionieren weiter.
 
 **Tipp fürs iPhone:** Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm". Dann startet sie ohne Adressleiste, fast wie eine echte App — und der Link mit dem Gruppenschlüssel ist gleich mit gespeichert.
 
@@ -144,7 +146,7 @@ wrangler login
 wrangler deploy
 ```
 
-Danach die `wss://…`-Adresse in der App unter **Mehr → Verbindung → Erweitert** eintragen. Der Worker ist absichtlich dumm — er verteilt Bytes und speichert nichts. Lesen kann er ohnehin nichts: Die Nutzlast ist schon auf dem Handy verschlüsselt. Selbst als Betreiber siehst du in den Logs nur Zufallsbytes.
+Danach die `wss://…`-Adresse in der App unter **Ich → Verbindung → Erweitert** eintragen. Der Worker ist absichtlich dumm — er verteilt Bytes und speichert nichts. Lesen kann er ohnehin nichts: Die Nutzlast ist schon auf dem Handy verschlüsselt. Selbst als Betreiber siehst du in den Logs nur Zufallsbytes.
 
 ---
 
@@ -320,16 +322,18 @@ Auf dem Ausfahrt-Bildschirm steht unter der Ansicht, in jeder der vier Ansichten
 
 ## Symbol (Emoji) als Icon
 
-Unter *Mehr → Ich → Symbol* wählst du aus 24 festen Symbolen (🚴 🦊 🐻 🐼 🐯 🦁 🐸 🐵 🦄 🐺 🦅 🐝 🦉 🐧 🐢 🐇 🔥 ⚡ ⭐ 🍀 🚀 🍕 ☕ 🎸) oder „–“ für keins. Getippt wird nichts. Die Farbe bleibt; das Symbol kommt dazu.
+Unter *Ich → Symbol auf dem Trikot* wählst du aus 24 festen Symbolen (🚴 🦊 🐻 🐼 🐯 🦁 🐸 🐵 🦄 🐺 🦅 🐝 🦉 🐧 🐢 🐇 🔥 ⚡ ⭐ 🍀 🚀 🍕 ☕ 🎸) oder „–“ für keins. Getippt wird nichts. Die Farbe bleibt; das Symbol kommt dazu.
 
 **Wo es erscheint**
 - **Karte:** das Symbol steht im (etwas größeren) Punkt, der Rang wandert vor den Namen („2 Anna“) – die Rangfolge geht nicht verloren.
 - **Kompass:** das Symbol im Punkt, ▲/▼ (vorne/hinten) als kleines Dreieck daneben.
 - **Fahrerliste** im Kompass, **Höhenprofil** (statt des Anfangsbuchstabens), **Replay**, **Nachrichten-Banner** („🐢 Dirk – Bitte warten“) und **Bilanz** (Anzeige und Bild).
 
+**Die Schrift** (Archivo, SIL Open Font License, `fonts/OFL.txt`) liegt im Ordner `fonts/`. Die Seite lädt nichts von Google Fonts.
+
 **Die Emoji sind Bilder, keine Schrift.** Ob ein Emoji als Zeichen erscheint, hängt von einer Schrift des Geräts ab. Fehlt sie (manche Linux-Systeme, Browser in WSL), bleiben Kästchen oder Lücken. Deshalb liefert die App die benötigten 33 Symbole (die 24 zur Auswahl plus die der Nachrichten und der Bestzeiten) selbst mit, als kleine SVG-Grafiken in `js/emoji.js`, zusammen rund 45 KB. Sie sehen überall gleich aus, funktionieren auch in Karte, Kompass und Profil (SVG) und im Bild der Bilanz. Sie brauchen kein Netz.
 
-**Lizenz:** Die Grafiken sind [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc. und Mitwirkende, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) – unverändert übernommen, nur Leerraum entfernt. Die Quellenangabe steht in der App unter „Mehr → Info“ und im Kopf von `js/emoji.js`. Wer die App weitergibt, muss sie beibehalten.
+**Lizenz:** Die Grafiken sind [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc. und Mitwirkende, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) – unverändert übernommen, nur Leerraum entfernt. Die Quellenangabe steht in der App unter „Ich → Info“ und im Kopf von `js/emoji.js`. Wer die App weitergibt, muss sie beibehalten.
 
 **Was über die Leitung geht:** nur die **Nummer** aus der Liste (`"j": 5`), kein Text und kein Emoji. Wer kein Symbol gewählt hat, sendet nichts Zusätzliches – die Meldung bleibt wie bisher. Beim Empfänger wird die Nummer geprüft: Eine Zahl außerhalb der Liste, ein Bruch, ein Text oder ein Objekt gelten als „kein Symbol“. Damit lässt sich nichts einschleusen (getestet mit `<img src=x onerror=…>` als „Symbol“; jedes Bild im Dokument ist ein mitgeliefertes Symbol). Die Liste darf nur hinten wachsen, sonst zeigen ältere Apps ein falsches Symbol.
 
@@ -380,7 +384,7 @@ Die Daten liegen bei Cloudflare, nicht Ende-zu-Ende verschlüsselt.
 
 ## Sprache: Deutsch / English
 
-Unter **Mehr → Anzeige** schaltet der Knopf „Sprache“ zwischen Deutsch und Englisch um. Die Wahl wird auf dem
+Unter **Ich → Darstellung** schaltet der Knopf „Sprache“ zwischen Deutsch und Englisch um. Die Wahl wird auf dem
 Gerät gemerkt; der Startzustand ist Deutsch. Mit `?lang=en` (oder `?lang=de`) im Link geht es auch direkt.
 Der Gruppenlink zum Teilen enthält die Sprache absichtlich nicht – jeder wählt selbst.
 

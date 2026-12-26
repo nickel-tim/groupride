@@ -70,11 +70,12 @@
 
     function myColor() { return UI.COLORS[me.colorIdx]; }
 
-    /* "Riding as ..." on the ready screen: opens the profile under "More" */
+    /* Your jersey: on the ready screen (opens the profile) and large in the profile itself */
     function syncMeChip() {
-        var e = UI.emojiOf(me.emoji);
-        $('meChip').innerHTML = (e ? Emo.img(e) : '<span class="rdot" style="display:inline-block;background:' + myColor() + '"></span>') +
-                                '<span>' + T('Du fährst als') + ' <b>' + UI.escapeHtml(me.name) + '</b> ›</span>';
+        var j = UI.jersey(myColor(), UI.emojiOf(me.emoji));
+        $('meChip').innerHTML = '<span>' + T('Du fährst als') + '</span><b>' + UI.escapeHtml(me.name) + j + '</b>';
+        $('meTitle').textContent = me.name;
+        $('meJersey').innerHTML = j;
     }
 
     /* ---------------- Room from the URL fragment ----------------
@@ -83,6 +84,7 @@
     async function initRoom() {
         var frag = new URLSearchParams(location.hash.replace(/^#/, ''));
         secret = frag.get('k');
+        var inviter = (frag.get('n') || '').trim().slice(0, 14), invited = !!secret && secret.length >= 20;
         if (!secret || secret.length < 20) {
             secret = Crypt.newSecret();
             frag.set('k', secret);
@@ -93,10 +95,75 @@
         relayUrl = q.get('relay') || store('relay') || null;
         if (relayUrl) $('inRelay').value = relayUrl;
 
-        topic = 'groupride/v1/' + (await Crypt.roomId(secret));
+        if (frag.has('n')) {                     // the inviter's name has done its job; it must not end up in your own link
+            frag.delete('n');
+            history.replaceState(null, '', location.pathname + location.search + '#' + frag.toString());
+        }
+
+        var room = await Crypt.roomId(secret);
+        topic = 'groupride/v1/' + room;
         key   = await Crypt.aesKey(secret);
         renderLinkNote();
         renderNetNote();
+        // Opened somebody's link for the first time? Then say who invites, and ask for name and jersey.
+        if (invited && !knownRoom(room) && (inviter || !store('rname')) && !LigaUI.hasInvite()) showJoin(inviter, room);
+        else rememberRoom(room);
+    }
+
+    /* Groups this phone has been in before (only their hashed IDs, never the key) */
+    function rooms() { try { return JSON.parse(store('rooms') || '[]'); } catch (e) { return []; } }
+    function knownRoom(id) { return rooms().indexOf(id) >= 0; }
+    function rememberRoom(id) {
+        if (knownRoom(id)) return;
+        store('rooms', JSON.stringify([id].concat(rooms()).slice(0, 40)));
+    }
+
+    /* ---------------- Invitation ---------------- */
+    function drawJoin() {
+        var c = myColor(), others = UI.COLORS.filter(function (x) { return x !== c; });
+        $('joinArt').innerHTML = '<svg viewBox="0 0 390 236" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
+            '<path d="M-400 176H800V400H-400z" fill="#12142b"/><path d="M-400 206H800" stroke="#fff" stroke-width="3" stroke-dasharray="20 16" opacity=".55"/>' +
+            [[8, 88], [66, 104], [242, 104], [300, 88]].map(function (p, i) { return UI.jerseyAt(p[0], p[1], 82, others[i], '', '#12142b'); }).join('') +
+            UI.jerseyAt(116, 28, 158, c, '', '#ffffff') + '</svg>';
+        $('joinSw').querySelectorAll('.sw').forEach(function (b, i) { b.classList.toggle('sel', i === me.colorIdx); });
+    }
+    var joinRoom = null, joinFrom = '';
+    function joinTexts() {
+        $('joinTitle').textContent = joinFrom ? T('{name} lädt dich ein', { name: joinFrom }) : T('Du bist eingeladen');
+        $('joinSub').textContent = T('Fahrt zusammen und seht live, wer wo ist.');
+    }
+    function showJoin(inviter, room) {
+        joinRoom = room; joinFrom = inviter;
+        $('joinName').value = store('rname') || '';
+        joinTexts(); drawJoin();
+        $('joinView').hidden = false;
+    }
+    function doJoin() {
+        var n = $('joinName').value.trim().slice(0, 14);
+        if (n) setName(n);
+        if (joinRoom) rememberRoom(joinRoom);
+        $('joinView').hidden = true;
+    }
+
+    function setName(n) {
+        me.name = n || me.name;
+        $('inName').value = me.name;
+        store('rname', me.name);
+        if (an.riders[me.id]) an.riders[me.id].name = me.name;
+        syncMeChip(); renderLinkNote();
+        sendMine();
+        LigaUI.profileChanged();
+    }
+    function setColor(i) {
+        me.colorIdx = i; store('rcol', String(i));
+        document.querySelectorAll('.swatches').forEach(function (box) {
+            box.querySelectorAll('.sw').forEach(function (x, j) { x.classList.toggle('sel', j === i); x.setAttribute('aria-pressed', j === i ? 'true' : 'false'); });
+        });
+        if (an.riders[me.id]) an.riders[me.id].color = myColor();
+        syncMeChip();
+        if (!$('joinView').hidden) drawJoin();
+        sendMine();
+        LigaUI.profileChanged();
     }
 
     /* The relay MUST be in the shared link: whoever ends up on the public
@@ -108,7 +175,9 @@
         q.delete('sim');
         q.delete('lang');                  // the language is each person's own choice, not part of the link
         var qs = q.toString();
-        return location.origin + location.pathname + (qs ? '?' + qs : '') + location.hash;
+        // Your name travels along so that the other side sees who invites. Behind the #, so no server gets it.
+        var n = store('rname');
+        return location.origin + location.pathname + (qs ? '?' + qs : '') + '#k=' + secret + (n ? '&n=' + encodeURIComponent(n) : '');
     }
 
     function renderLinkNote() {
@@ -140,7 +209,7 @@
                 else if (s === 'loading')  netStatus('wait', 'lade Netzwerkteil …');
                 else if (s === 'connecting')netStatus('wait', 'verbinde …');
                 else if (s === 'retry')    netStatus('wait', 'nächster Broker …');
-                else if (s === 'error')  { lastNet = null; UI.renderNet('off', UI.escapeHtml(detail || T('Fehler'))); }
+                else if (s === 'error')  { lastNet = null; UI.renderNet('err', UI.escapeHtml(detail || T('Fehler'))); }
             }
         });
     }
@@ -259,13 +328,14 @@
                 gapS = gapM / Math.max(2, r.s > mine.s ? mine.speed : r.speed);
             }
             return {
-                name: r.name || r.id, color: r.color || UI.COLORS[1], emoji: UI.emojiOf(r.emoji),
+                id: r.id, name: r.name || r.id, color: r.color || UI.COLORS[1], emoji: UI.emojiOf(r.emoji),
                 me: r.id === me.id, speed: r.lat === null ? null : r.speed,
                 gapM: gapM, gapS: gapS, ghost: !!r.ghost,
                 dropped: r.dropped, stale: r.ghost ? false : an.isStale(r)
             };
         });
         UI.renderRiders(rows);
+        renderClimbNow();
 
         // --- Front work ---
         var tot = 0; ord.forEach(function (r) { if (!r.ghost) tot += r.frontMs; });
@@ -296,6 +366,20 @@
             UI.badge('bdgClimbs', an.climbs.length - seenClimbs);
 
         if (running && !Net.online()) netStatus('wait', 'kein Netz – nur eigene Daten');
+    }
+
+    /* The climb you are in, or that is about to come: visible in every view, that is what you
+       want to know with your head down. The profile view says it anyway. */
+    function renderClimbNow() {
+        var el = $('climbNow');
+        if (!isLive() || isPane('prof')) { el.hidden = true; return; }
+        var inp = profileInput(), c = inp.meS === null ? null : Profile.nextClimb(inp.climbs, inp.meS);
+        var show = !!c && (c.inside ? c.left > 25 : c.dist < 1000);
+        el.hidden = !show;
+        if (!show) return;
+        var h = '<span>' + T('Anstieg {n}', { n: c.no }) + '</span><span>' +
+                (c.inside ? T('noch {d}', { d: UI.fmtDist(c.left) }) : T('in {d}', { d: UI.fmtDist(c.dist) })) + '</span><span>' + I18n.num(c.grade * 100, 1) + ' %</span>';
+        if (el._html !== h) { el.innerHTML = h; el._html = h; }
     }
 
     /* ---------------- Compass ----------------
@@ -347,14 +431,23 @@
     }
 
     function compassLoop(ts) {
-        if (!isPane('compass') || document.hidden) { compassLoopOn = false; return; }
+        if (!isPane('compass') || !dialOn() || document.hidden) { compassLoopOn = false; return; }
         if (ts - compassLoopT >= 33 && lastCompass) { compassLoopT = ts; drawCompass(lastCompass.ord, lastCompass.heading); }
         requestAnimationFrame(compassLoop);
     }
     function ensureCompassLoop() {
-        if (compassLoopOn || !isPane('compass')) return;
+        if (compassLoopOn || !isPane('compass') || !dialOn()) return;
         compassLoopOn = true;
         requestAnimationFrame(compassLoop);
+    }
+
+    /* The dial is the second view of the group: it says in which DIRECTION somebody is */
+    function dialOn() { return $('lv-compass').classList.contains('dial'); }
+    function setDial(on) {
+        $('lv-compass').classList.toggle('dial', on);
+        $('btnDial').setAttribute('aria-pressed', on ? 'true' : 'false');
+        store('dial', on ? '1' : '0');
+        ensureCompassLoop();
     }
 
     function showQr() {
@@ -396,6 +489,7 @@
 
     function simStop() {
         clearInterval(simTimer); simTimer = null; SegUI.stopLive();
+        var done = simSaved ? lastSimId : null;
         if (!simSaved && sim && sim.t >= 60) { simSaved = true; finishRecording('sim'); }
         armGhostAgain();
         sim = null; simHeading = null;
@@ -407,6 +501,7 @@
         netStatus('off', 'bereit zum Start');
         renderGhostUi();
         render();
+        if (done) openSummary(done);              // reached the finish: already saved and analysed
     }
 
     /* Every wall-clock second: warp simulated seconds. One report per
@@ -455,6 +550,7 @@
     /* ---------------- Recording ---------------- */
     function setRideMsg(t) { $('rideMsg').textContent = t || ''; }
 
+    var lastSimId = null;
     function finishRecording(src) {
         if (myTrack.length < Rides.MIN_POINTS) { Rides.clearDraft(); return; }
         var cof = LigaMetrics.countCoffee(coffeeStamps);
@@ -463,6 +559,7 @@
         setRideMsg(r.ok ? T('„{name}“ gespeichert – {d}, {t}. Unter „Fahrten“ als Ghost verwendbar.', { name: r.rec.name, d: UI.fmtDist(r.rec.dist), t: UI.fmtDur(r.rec.dur) })
                         : r.err);
         renderRides();
+        if (r.ok && src === 'sim') lastSimId = r.rec.id;
         if (r.ok) { analyseRide(r.rec); if (src === 'ride') LigaSync.rideSaved(r.rec); }
     }
 
@@ -485,23 +582,26 @@
             }
             setRideMsg(note + '.');
             if (typeof SegUI !== 'undefined') SegUI.refresh();
-            // Real rides: show the summary right away. Simulations only on button press.
-            if (rec.src === 'ride' && rec.dur > 120000 && rec.dist > 500) openSummary(rec.id);
+            // Show the summary right away. A simulation that is still on screen waits until it is ended (simStop).
+            if ((rec.src === 'ride' && rec.dur > 120000 && rec.dist > 500) || (rec.src === 'sim' && !sim)) openSummary(rec.id);
         }, function (e) { setRideMsg(T('Auswertung fehlgeschlagen: {e}', { e: e && e.message || e })); });
     }
 
     /* ---------------- Summary ---------------- */
-    var sumData = null;
+    var sumData = null, sumId = null;
     function openSummary(id) {
         $('sumOverlay').hidden = false; $('sumBusy').hidden = false; $('sumBody').innerHTML = ''; $('sumMsg').textContent = '';
-        sumData = null;
+        sumData = null; sumId = id; Msg.clear();
         Summary.forRide(id, function (f) { $('sumBusy').textContent = T('Bilanz wird berechnet … {p} %', { p: Math.round(f * 100) }); }).then(function (d) {
+            if (sumId !== id) return;
             sumData = d;
             $('sumBusy').hidden = true;
             $('sumBody').innerHTML = Summary.html(d);
-            $('sumThumb').innerHTML = '<svg viewBox="0 0 340 190" preserveAspectRatio="xMidYMid meet">' + Summary.thumbSvg(d, 340, 190) + '</svg>';
+            drawSumThumb(d);
         }, function (e) { $('sumBusy').hidden = true; $('sumBody').textContent = T('Bilanz nicht möglich: {e}', { e: e && e.message || e }); });
     }
+
+    function drawSumThumb(d) { $('sumThumb').innerHTML = '<svg viewBox="0 0 340 190" preserveAspectRatio="xMidYMid meet">' + Summary.thumbSvg(d, 340, 190) + '</svg>'; }
 
     /* Draft every 60 s: if the battery dies during the ride or the
        browser crashes, the ride is not gone the next time it is opened. */
@@ -581,10 +681,11 @@
         var st = $('ghostState'), off = $('btnGhostOff'), live = $('ghostLive'), now = $('btnGhostNow');
         $('ghostPace').disabled = !!ghost && ghost.state === 'running';
         $('ghostPaceBox').hidden = !ghost;
-        $('btnGhostPick').textContent = ghost ? T('Andere Fahrt wählen …') : T('Fahrt als Ghost wählen …');
+        $('ghostName').textContent = ghost ? ghost.rec.name : T('Keiner');
+        $('ghostMore').hidden = !ghost;
         live.hidden = true;
         if (!ghost) {
-            st.innerHTML = T('Kein Ghost gewählt. Er fährt mit Rang, Lücke und Karte wie jeder andere mit – zum Beispiel deine Bestzeit von neulich.');
+            st.innerHTML = '';
             off.hidden = true;
             return;
         }
@@ -612,11 +713,11 @@
     function relang() {
         renderLinkNote(); renderNetNote();
         if (lastNet) UI.renderNet(lastNet.s, T(lastNet.k, lastNet.v));
-        $('btnSim').textContent = T('Simulation starten');
         $('btnStop').textContent = sim ? T('Simulation beenden') : T('Ausfahrt beenden');
         renderRides(); renderGhostUi(); renderRouteUi(); syncMeChip(); syncSimBar(); renderProfiles();
         Msg.render(); liveMap.relabel(); SegUI.refresh(); LigaUI.relang(); ReplayUI.relang();
-        if (!$('sumOverlay').hidden && sumData) $('sumBody').innerHTML = Summary.html(sumData);
+        if (!$('sumOverlay').hidden && sumData) { $('sumBody').innerHTML = Summary.html(sumData); drawSumThumb(sumData); }
+        if (!$('joinView').hidden) joinTexts();
         if (!$('rideOverlay').hidden && detailId) openRide(detailId);
         if (!$('pickOverlay').hidden && pickMode) openPick(pickMode);
         render();
@@ -647,15 +748,39 @@
     function clearPlan() { plan = null; store('plan', ''); planHint = {}; syncProfMode(); renderRouteUi(); }
 
     function renderRouteUi() {
-        var st = $('routeState');
-        if (!plan) {
-            st.innerHTML = T('Keine Route gewählt. Eine gespeicherte Fahrt, ein GPX-Track oder ein Plan wird als Linie auf der Karte gezeigt; das Höhenprofil kennt dann auch das Stück vor dem Führenden.');
-            $('btnRouteOff').hidden = true;
-        } else {
-            st.innerHTML = T('Route') + ' <b>' + UI.escapeHtml(plan.name) + '</b> · ' + UI.fmtDist(plan.route.length()) + ' · +' + Math.round(plan.gain) + ' ' + T('Hm');
-            $('btnRouteOff').hidden = false;
+        $('routeName').textContent = plan ? plan.name : T('Keine');
+        $('routeMore').hidden = !plan; $('btnRouteOff').hidden = !plan;
+        $('routeState').innerHTML = plan ? UI.fmtDist(plan.route.length()) + ' · +' + Math.round(plan.gain) + ' ' + T('Hm') + ' · ' + T('zu sehen auf Karte und Profil') : '';
+        renderHero();
+    }
+
+    /* The picture on the ready screen: the chosen route with its climbs, otherwise just hills */
+    var HERO_FREE = [105, 108, 97, 125, 155, 168, 158, 160, 185, 208, 193, 172, 155, 168, 200, 178, 160];
+    function renderHero() {
+        var W = 390, H = 240, TOP = 78, BASE = 206, e = HERO_FREE, climbs = '';
+        if (plan) {
+            var len = plan.route.length(), n = 90; e = [];
+            for (var i = 0; i <= n; i++) e.push(plan.route.eleAt(len * i / n));
+            var ok = e.filter(function (v) { return v !== null && v !== undefined; });
+            if (ok.length < 2) e = HERO_FREE;
+            else {
+                var lo = Math.min.apply(null, ok), span = Math.max(30, Math.max.apply(null, ok) - lo);
+                plan.climbs.forEach(function (c) {
+                    var d = '';
+                    for (var k = 0; k <= 12; k++) {
+                        var at = c.sStart + (c.sEnd - c.sStart) * k / 12, v = plan.route.eleAt(at);
+                        if (v !== null && v !== undefined) d += (d ? 'L' : 'M') + (at / len * W).toFixed(1) + ' ' + (BASE - (v - lo) / span * (BASE - TOP)).toFixed(1);
+                    }
+                    climbs += '<path class="rg-climb" d="' + d + '"/>';
+                });
+            }
         }
-        $('btnRoutePick').textContent = plan ? T('Andere Route wählen …') : T('Route wählen …');
+        $('heroTitle').textContent = plan ? plan.name : T('Bereit zur Ausfahrt');
+        var m = plan ? [UI.fmtDist(plan.route.length()), Math.round(plan.gain) + ' ' + T('Hm')] : [T('Ohne Route, einfach los')];
+        if (plan && plan.climbs.length) m.push(plan.climbs.length === 1 ? T('1 Anstieg') : T('{n} Anstiege', { n: plan.climbs.length }));
+        $('heroMeta').innerHTML = m.map(function (x) { return '<span>' + UI.escapeHtml(x) + '</span>'; }).join('');
+        $('heroSvg').innerHTML = '<path class="rg-back" d="M0 150L70 120 130 142 210 96 280 130 340 104 390 126V240H0Z"/>' +
+            '<path class="rg-hill" d="' + UI.ridge(e, W, H, TOP, BASE) + '"/>' + climbs + '<path class="rg-road" d="M0 226H390"/>';
     }
 
     /* ---------------- Elevation profile ----------------
@@ -719,6 +844,7 @@
         if (PANES.indexOf(name) < 0) name = 'compass';
         PANES.forEach(function (x) { $('lv-' + x).classList.toggle('active', x === name); });
         document.querySelectorAll('[data-lv]').forEach(function (b) { b.classList.toggle('on', b.dataset.lv === name); });
+        $('btnDial').hidden = name !== 'compass';
         store('lpane', name);
         if (name === 'map')  { render(); liveMap.ensureLoop(); }
         if (name === 'prof') { renderProfiles(); seenClimbs = an.climbs.length; UI.badge('bdgClimbs', 0); }
@@ -733,7 +859,13 @@
         $('btnStop').textContent = sim ? T('Simulation beenden') : T('Ausfahrt beenden');
         var cur = PANES.filter(function (x) { return $('lv-' + x).classList.contains('active'); })[0] || 'compass';
         if (isLive()) showPane(cur);
-        renderGhostUi();
+        renderGhostUi(); syncChrome();
+    }
+
+    /* On screens that begin with a field of colour, the status line on top belongs to it */
+    function syncChrome() {
+        document.body.classList.toggle('on-brand', isView('more') || (isView('ride') && !isLive()));
+        Theme.chrome();
     }
 
     /* ---------------- Saved rides ---------------- */
@@ -749,11 +881,26 @@
         return '<span class="rchip bad">' + T('Liga abgelehnt') + '</span>';
     }
 
+    /* Outline of a ride for the list. Unpacking takes time, so every ride is drawn only once. */
+    var minis = {};
+    function mini(id) {
+        if (minis[id] === undefined) {
+            var rec = Rides.get(id), pts = rec ? Rides.unpack(rec) : [], n = Math.min(48, pts.length), e = [];
+            for (var i = 0; i < n; i++) {                       // mean of a section: single GPS elevations jump
+                var a = Math.floor(i * pts.length / n), b = Math.max(a + 1, Math.floor((i + 1) * pts.length / n)), sum = 0, k = 0;
+                for (var j = a; j < b; j++) if (pts[j].ele !== null) { sum += pts[j].ele; k++; }
+                if (k) e.push(sum / k);
+            }
+            minis[id] = UI.ridge(e, 100, 60, 12, 48) || 'M0 44H100V60H0Z';
+        }
+        return '<svg class="rmini" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="' + minis[id] + '"/></svg>';
+    }
+
     function renderRides() {
         var l = Rides.list();
-        $('rideList').innerHTML = l.map(function (r) {
+        $('rideList').innerHTML = l.map(function (r, i) {
             var isG = ghost && ghost.rec.id === r.id, isR = plan && plan.id === r.id;
-            return '<div class="ride" data-id="' + r.id + '" role="button" tabindex="0">' +
+            return '<div class="ride' + (i ? '' : ' first') + '" data-id="' + r.id + '" role="button" tabindex="0">' + mini(r.id) +
                 '<div class="rt"><b>' + UI.escapeHtml(r.name) + '</b>' +
                 '<span class="rm">' + UI.fmtDist(r.dist) + ' · ' + UI.fmtDur(r.dur) + ' · ' +
                 T(SRC[r.src] || r.src) + '</span></div>' +
@@ -806,7 +953,7 @@
             if (ghost && ghost.rec.id === id) dropGhost();
             if (plan && plan.id === id) { clearPlan(); liveMap.sync(); }
             var gone = Rides.list().filter(function (x) { return x.id === id; })[0];
-            Rides.remove(id);
+            Rides.remove(id); delete minis[id];
             if (gone) Segments.forgetRide(id, gone.src);
             SegUI.refresh(); renderRides(); close();
         }
@@ -816,6 +963,8 @@
     function openPick(mode) {
         pickMode = mode;
         $('pickTitle').textContent = mode === 'ghost' ? T('Ghost wählen') : T('Route wählen');
+        $('pickNote').textContent = mode === 'ghost' ? T('Eine gespeicherte Fahrt fährt als grauer Mitfahrer mit, zum Beispiel deine Bestzeit von neulich.')
+                                                     : T('Die Fahrt erscheint als Linie auf der Karte. Das Profil zeigt dann auch, was noch vor euch liegt.');
         var l = Rides.list();
         $('pickList').innerHTML = l.map(function (r) {
             return '<button class="pickrow" data-id="' + r.id + '">' + UI.escapeHtml(r.name) + '<span>' + UI.fmtDist(r.dist) + ' · ' + UI.fmtDur(r.dur) + ' · ' + T(SRC[r.src] || r.src) + '</span></button>';
@@ -875,7 +1024,9 @@
         document.querySelectorAll('nav button').forEach(function (b) {
             b.classList.toggle('on', b.dataset.v === v);
         });
+        syncChrome();
         if (v === 'ride')  {
+            $('rideReady').scrollTop = 0;
             if (isLive()) showPane(PANES.filter(function (x) { return $('lv-' + x).classList.contains('active'); })[0]);
             LigaUI.tachoTick();
         }
@@ -900,15 +1051,9 @@
             b.addEventListener('click', function () { showView(b.dataset.v); });
         });
 
-        $('inName').addEventListener('change', function () {
-            me.name = (this.value || '').trim().slice(0, 14) || me.name;
-            this.value = me.name;
-            store('rname', me.name);
-            if (an.riders[me.id]) an.riders[me.id].name = me.name;
-            syncMeChip();
-            sendMine();
-            LigaUI.profileChanged();
-        });
+        $('inName').addEventListener('change', function () { setName((this.value || '').trim().slice(0, 14)); });
+        $('btnJoin').addEventListener('click', doJoin);
+        $('joinName').addEventListener('keydown', function (e) { if (e.key === 'Enter') doJoin(); });
 
         // Symbol: fixed choice, nothing is typed. "–" = none.
         var ep = $('emojiPick');
@@ -936,21 +1081,15 @@
             LigaUI.profileChanged();
         });
 
-        var sw = $('swatches');
-        UI.COLORS.forEach(function (c, i) {
-            var b = document.createElement('button');
-            b.className = 'sw' + (i === me.colorIdx ? ' sel' : '');
-            b.style.background = c;
-            b.addEventListener('click', function () {
-                me.colorIdx = i; store('rcol', String(i));
-                sw.querySelectorAll('.sw').forEach(function (x, j) {
-                    x.classList.toggle('sel', j === i);
-                });
-                if (an.riders[me.id]) an.riders[me.id].color = myColor();
-                sendMine();
-                LigaUI.profileChanged();
+        ['swatches', 'joinSw'].forEach(function (box) {
+            UI.COLORS.forEach(function (c, i) {
+                var b = document.createElement('button');
+                b.className = 'sw' + (i === me.colorIdx ? ' sel' : '');
+                b.style.background = c;
+                b.setAttribute('aria-label', T('Farbe {n}', { n: i + 1 }));
+                b.addEventListener('click', function () { setColor(i); });
+                $(box).appendChild(b);
             });
-            sw.appendChild(b);
         });
 
         /* Start MUST come from a user gesture: iOS only releases the
@@ -968,9 +1107,9 @@
             await Sensors.startCompass();
             Sensors.keepAwake(true);
             var ok = Sensors.startGps(onFix, function (msg) {
-                UI.renderNet('off', UI.escapeHtml(msg));
+                UI.renderNet('err', UI.escapeHtml(msg));
             });
-            if (!ok) netStatus('off', 'Kein GPS verfügbar');
+            if (!ok) netStatus('err', 'Kein GPS verfügbar');
             startNet();
         });
 
@@ -987,9 +1126,12 @@
         }
         $('btnStop').addEventListener('click', function () {
             if (sim) { simStop(); return; }
-            if (!confirm(T('Ausfahrt beenden? Sie wird gespeichert.'))) return;
-            stopRide();
+            $('endOverlay').hidden = false;
         });
+        $('endYes').addEventListener('click', function () { $('endOverlay').hidden = true; if (running) stopRide(); });
+        $('endNo').addEventListener('click', function () { $('endOverlay').hidden = true; });
+        $('endOverlay').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+        $('btnDial').addEventListener('click', function () { setDial(!dialOn()); });
 
         /* Invite: the same two actions on the ready screen and below the rider list */
         async function shareInvite(btn) {
@@ -1042,6 +1184,8 @@
         });
         $('sumClose').addEventListener('click', function () { $('sumOverlay').hidden = true; });
         $('sumOverlay').addEventListener('click', function (e) { if (e.target === this) this.hidden = true; });
+        $('sumBody').addEventListener('click', function (e) { if (e.target.closest('.sumx')) $('sumOverlay').hidden = true; });
+        $('sumReplay').addEventListener('click', function () { if (sumId) { $('sumOverlay').hidden = true; ReplayUI.open(sumId); } });
         $('sumShare').addEventListener('click', function () {
             if (!sumData) return;
             $('sumMsg').textContent = T('Bild wird erzeugt …');
@@ -1111,17 +1255,16 @@
 
         $('btnNewRoom').addEventListener('click', function () {
             if (!confirm(T('Neue Gruppe öffnen? Der alte Link funktioniert dann nicht mehr für dich, und die bisherige Auswertung wird verworfen.'))) return;
-            location.hash = 'k=' + Crypt.newSecret();
-            location.reload();
+            var k = Crypt.newSecret();
+            Crypt.roomId(k).then(function (id) { rememberRoom(id); location.hash = 'k=' + k; location.reload(); });     // your own group: no invitation screen
         });
 
-        $('btnTheme').addEventListener('click', function () {
-            var sun = document.documentElement.getAttribute('data-theme') === 'sun';
-            document.documentElement.setAttribute('data-theme', sun ? 'dark' : 'sun');
-            store('theme', sun ? 'dark' : 'sun');
-            var mt = document.querySelector('meta[name=theme-color]');
-            if (mt) mt.setAttribute('content', sun ? '#0d1214' : '#eceff1');
+        function syncTheme() { document.querySelectorAll('[data-th]').forEach(function (b) { b.classList.toggle('on', b.dataset.th === Theme.choice()); }); }
+        $('btnTheme').addEventListener('click', function (e) {
+            var b = e.target.closest('[data-th]'); if (!b) return;
+            Theme.set(b.dataset.th); syncTheme();
         });
+        syncTheme();
 
         $('btnExport').addEventListener('click', function () {
             var s = an.summary();
@@ -1151,9 +1294,6 @@
 
     /* ---------------- Start ---------------- */
     window.addEventListener('load', async function () {
-        var th = store('theme');
-        if (th) document.documentElement.setAttribute('data-theme', th);
-
         initIdentity();
         liveMap = MapCtl.mount($('liveMap'), {
             prefix: 'map', persist: true, extras: [{ id: 'ProfBtn', label: 'Profil' }],
@@ -1189,6 +1329,7 @@
         window.addEventListener('pagehide', saveDraftNow);
         showSub('rides');
         showPane(store('lpane'));
+        setDial(store('dial') === '1');
         showView(LigaUI.hasInvite() ? 'liga' : 'ride');
         setInterval(render, RENDER_MS);
         render();

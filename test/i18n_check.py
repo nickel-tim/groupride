@@ -81,7 +81,7 @@ with sync_playwright() as p:
     pg, errs = phone('en')
     check('html lang attribute', pg.evaluate("document.documentElement.lang") == 'en')
     navs = pg.evaluate("[...document.querySelectorAll('nav button')].map(b => b.textContent.trim())")
-    check('tab bar in English', navs == ['Ride', 'Rides', 'League', 'More'], navs)
+    check('tab bar in English', navs == ['Ride', 'Rides', 'League', 'Me'], navs)
     check('number format follows the language', pg.evaluate("I18n.num(1.5, 1)") == '1.5' and pg.evaluate("I18n.locale()") == 'en-GB')
 
     def scan(label):
@@ -89,6 +89,7 @@ with sync_playwright() as p:
         check('no German words on screen: ' + label, not g, g)
 
     scan('Ride (ready)')
+    pg.goto(BASE + '/?lang=en&j=1#k=nmh1dMJyXrgJ6qjxuvtrWd0cbYBrvRx1O-_gZf62tYk&n=Ben'); pg.wait_for_timeout(900); scan('Invitation'); check('invitation in English', 'Ben invites you' in visible(pg)); pg.click('#btnJoin')
     pg.click('#btnGhostPick'); pg.wait_for_timeout(300); scan('Ghost picker'); pg.click('#pickClose')
     pg.click('#btnSim'); pg.click('[data-warp="20"]'); pg.wait_for_timeout(8000)
     for v, name in (('compass', 'Compass (simulation running)'), ('map', 'Map'), ('prof', 'Profile'), ('log', 'Events')):
@@ -98,7 +99,7 @@ with sync_playwright() as p:
     check('quick messages in English', 'Stop!' in pg.evaluate("[...document.querySelectorAll('#quickRow button')].map(b => b.getAttribute('aria-label')).join(' ')"))
     pg.click('#msgMore'); pg.wait_for_timeout(300); scan('Message panel'); pg.click('#msgClose')
     # let the simulation finish and save, then summary / replay / segments
-    pg.click('#btnStop'); pg.wait_for_timeout(1500)
+    pg.click('#btnStop'); pg.wait_for_selector('#sumBody .sumttl', timeout=30000); scan('Finish'); pg.click('#sumClose'); pg.wait_for_timeout(500)
     scan('Ride (ready) with ghost choice')
     pg.click('nav button[data-v="rides"]'); pg.wait_for_timeout(400); scan('Rides')
     pg.click('#rideList .ride'); pg.wait_for_timeout(300); scan('Ride details')
@@ -134,9 +135,9 @@ with sync_playwright() as p:
     check('language button says what it does', 'Language: English' in pg.inner_text('#btnLang'), pg.inner_text('#btnLang'))
     pg.click('#btnLang'); pg.wait_for_timeout(800)
     check('button switches to German', pg.evaluate("I18n.lang()") == 'de' and pg.evaluate("document.documentElement.lang") == 'de')
-    check('static text is German again', pg.evaluate("[...document.querySelectorAll('#v-more h2')].map(h => h.textContent)")[0] == 'Ich')
+    check('static text is German again', pg.evaluate("[...document.querySelectorAll('#v-more h2')].map(h => h.textContent)")[0] == 'Symbol auf dem Trikot')
     navs = pg.evaluate("[...document.querySelectorAll('nav button')].map(b => b.textContent.trim())")
-    check('tab bar German again', navs == ['Ausfahrt', 'Fahrten', 'Liga', 'Mehr'], navs)
+    check('tab bar German again', navs == ['Ausfahrt', 'Fahrten', 'Liga', 'Ich'], navs)
     check('German numbers again', pg.evaluate("I18n.num(1.5, 1)") == '1,5')
     check('button text is German-mode text', 'Sprache: Deutsch' in pg.inner_text('#btnLang'))
     check('quick messages German again', 'Halt!' in pg.evaluate("[...document.querySelectorAll('#quickRow button')].map(b => b.getAttribute('aria-label')).join(' ')"))
