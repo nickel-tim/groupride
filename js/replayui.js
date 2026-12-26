@@ -33,7 +33,7 @@ var ReplayUI = (function () {
         var g = Rides.getGroup(rideId);
         if (g) return { rec: rec, session: new Session(Recorder.unpack(g)) };
         // no group recorded: only your own ride
-        return { rec: rec, session: Session.solo(Rides.unpack(rec), 'me', T('Du'), UI.COLORS[0]) };
+        return { rec: rec, session: Session.solo(Rides.unpack(rec), 'me', T('Du')) };
     }
 
     function open(rideId) {
@@ -42,7 +42,7 @@ var ReplayUI = (function () {
         ride = b.rec; sess = b.session;
         if (!ctl) {
             ctl = MapCtl.mount($('rpMap'), {
-                prefix: 'rp', persist: false,
+                prefix: 'rp',
                 isActive: isOpen,
                 hasRoute: function () { return true; },          // "Route" = the whole route in the picture
                 getData: function () {
@@ -79,8 +79,7 @@ var ReplayUI = (function () {
     }
 
     function syncPlay() {
-        $('rpPlay').textContent = playing ? '⏸' : '▶';
-        $('rpPlay').classList.toggle('go', !playing);
+        $('rpPlay').innerHTML = UI.icon(playing ? 'pause' : 'play');
     }
     function syncSpeed() {
         document.querySelectorAll('[data-rs]').forEach(function (b) { b.classList.toggle('on', +b.dataset.rs === speed); });
@@ -127,10 +126,7 @@ var ReplayUI = (function () {
         var rows = ord.map(function (r, i) {
             var gap = (lead && r !== lead) ? lead.s - r.s : null;
             return '<div class="rprow' + (r.id === sess.meId ? ' me' : '') + '">' +
-                '<span class="rk num">' + (i + 1) + '</span>' +
-                (UI.emojiOf(r.emoji) ? '<span class="rdot em" style="background:' + (r.color || '#93a7af') + '">' + Emo.img(UI.emojiOf(r.emoji)) + '</span>'
-                                     : '<span class="rdot" style="background:' + (r.color || '#93a7af') + '"></span>') +
-                '<span class="rn">' + UI.escapeHtml(r.name || r.id) + (r.dropped ? ' <i class="tag drop">' + T('ABGERISSEN') + '</i>' : '') + '</span>' +
+                '<i></i><span class="rn">' + UI.escapeHtml(r.id === sess.meId ? T('Du') : r.name || r.id) + (r.dropped ? ' <small>' + T('abgerissen') + '</small>' : '') + '</span>' +
                 '<span class="rs num">' + (r.speed > 0.3 ? Math.round(UI.kmh(r.speed)) : '–') + '</span>' +
                 '<span class="rg num">' + (gap === null ? '' : '−' + UI.fmtDist(gap)) + '</span></div>';
         });
@@ -142,7 +138,7 @@ var ReplayUI = (function () {
 
         // Profile (live axis of the session)
         var riders = ord.map(function (r) {
-            return { id: r.id, name: r.name, color: r.color, emoji: UI.emojiOf(r.emoji), s: r.s, self: r.id === sess.meId, stale: an.isStale(r) };
+            return { id: r.id, name: r.name, s: r.s, self: r.id === sess.meId, stale: an.isStale(r) };
         });
         var pi = Profile.render($('rpProfSvg'), { route: sess.route, riders: riders, climbs: an.climbs,
                                                    meS: mine ? mine.s : null, mode: 'all' });

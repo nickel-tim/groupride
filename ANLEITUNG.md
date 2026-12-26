@@ -4,22 +4,26 @@ Eine Seite, ein Link. Wer ihn öffnet, ist dabei: keine Installation, kein Konto
 
 ## Was sie zeigt
 
-Unten vier Reiter – nach dem Moment geordnet, in dem du sie brauchst: **Ausfahrt · Fahrten · Liga · Ich**.
+Die Idee ist eine Linie: Die Gruppe ist ein senkrechter Strich, jeder Fahrer ein Punkt darauf. **Rot bist immer du**, alle anderen sind schwarz. Es gibt keine Reiterleiste; die App folgt den drei Momenten einer Ausfahrt.
 
-**Ausfahrt** – der Bildschirm für unterwegs, in zwei Zuständen:
+**Vorher**
+- **Start** – deine letzte Fahrt auf der Karte, dein Stand in der Liga, alle Fahrten und ein Knopf: **Neue Ausfahrt**.
+- **Treffpunkt** – wer ist schon da, wer noch wie weit weg? Liste und Karte aktualisieren sich von selbst. **Link senden** oder den QR-Code zeigen (Tipp vergrößert ihn). **Los** startet deine Fahrt; jeder tippt das bei sich. Ist jemand schon losgefahren, sagt es die Überschrift.
+- **Strecke** – frei fahren oder eine gespeicherte Fahrt bzw. GPX-Datei als Linie. Mit **Gegen dich selbst fahren** rollt die alte Zeit als Schatten mit.
 
-- *Bereit* (vor dem Start): oben die gewählte Route als Bild, darunter ein großer **Losfahren**-Knopf, **Mitfahrer einladen** und **QR-Code**. Als Zeilen folgen **Route** (als Linie auf Karte und Profil), **Ghost** (eine gespeicherte Fahrt als grauer Mitfahrer), dein Trikot und die Simulation zum Testen ohne GPS.
-- *Unterwegs*: oben immer dein Tempo und dein Rang (und eine Zeile mit Segment bzw. Liga-Stand, wenn es etwas zu zeigen gibt), darunter der nächste Anstieg (wenn einer ansteht) und ein Umschalter **Straße · Karte · Profil · Ereignisse**, unten die Schnellnachrichten und **Ausfahrt beenden** (Tipp plus Rückfrage; danach öffnet sich die Bilanz von selbst, auch nach einer Simulation). Die Ansicht bleibt beim nächsten Start gewählt.
-  - **Straße** – alle in Fahrreihenfolge auf einem Streifen Asphalt, der Führende oben, jeder mit Tempo und Lücke in Metern *und* Sekunden. Der Abstand der Zeilen wächst mit der Lücke, aber niemand verdeckt einen anderen. Darunter: **Einladen** und **QR-Code**. Der runde Knopf neben deinem Rang schaltet den **Kompass** dazu: Richtung und Entfernung zu jedem.
-  - **Karte** – die Streckenachse als glatte Kurve, darauf jeder Fahrer mit Rang, Richtungsmarke und Lücke. „Alle“ zeigt die ganze Gruppe, „Ich“ hält dich in der Mitte, „Nord“/„Kurs“ legt die Ausrichtung fest, optional mit Straßenkarte und Profilstreifen.
-  - **Profil** – Höhenprofil mit allen Fahrern und die Bergsprints (Zeit und Höhenmeter pro Stunde je Anstieg).
-  - **Ereignisse** – Führungsarbeit pro Fahrer, dazu Überholvorgänge, Antritte, Abrisse und Nachrichten mit Uhrzeit.
+**Unterwegs**
+- **Gruppe** – eine große Zahl (dein Tempo), darunter der nächste Anstieg, dann alle in Fahrreihenfolge mit ihrer Lücke zu dir. Die Abstände der Zeilen wachsen mit der Lücke, aber niemand verdeckt einen anderen.
+- **Im Anstieg wird der Bildschirm rot.** Mit einer Strecke zählt die große Zahl die Meter bis oben. Ohne Strecke weiß niemand, wo oben ist; dann bleibt das Tempo stehen, bis der Führende über die Kuppe ist.
+- **Karte** – alle auf der Karte, mit Lücke; **Ganze Strecke** zeigt die Route im Ganzen. Ziehen und Zoomen mit den Fingern.
+- **Halt** ist immer ein Tipp, **Nachricht** öffnet sechs große Felder.
 
-**Fahrten** – alles, was du schon gefahren bist. Drei Unterseiten: **Fahrten** (Liste, Import von GPX oder Trainingsplan), **Segmente** (automatisch erkannte Anstiege und eigene) und **Rekorde**. Ein Tipp auf eine Fahrt öffnet ihre Karte mit allen Aktionen: Bilanz, Replay, als Ghost fahren, als Route zeigen, als GPX sichern, Liga-Upload und Löschen.
+**Danach**
+- **Seite der Fahrt** – öffnet sich nach dem Beenden von selbst: Kilometer, Karte, Verlauf der Abstände. Der Regler fährt dich durch die Fahrt: Der rote Punkt läuft über die Karte, darunter stehen Kilometer und Platz. Dazu Anstiege, Bestzeiten, Zeit vorn im Wind; Teilen als Bild, Nochmal fahren, Replay, GPX, Liga, Löschen.
+- **Alle Fahrten** – alle Strecken auf einer Karte, Liste, Segmente und Rekorde.
+- **Liga** – der optionale Wettbewerb mit Freunden (siehe unten).
+- **Profil** (runder Knopf oben rechts) – Name, hell/dunkel, Sprache, Straßenkarte, Datenschutz, Liga-Konto, Hilfe mit Demo-Fahrt, Erweitertes.
 
-**Liga** – der optionale Wettbewerb mit Freunden (siehe unten).
-
-**Ich** – dein Trikot (Name, Farbe, Symbol), **Darstellung** (Auto folgt dem Handy, Sonne, Nacht; Sprache), **Liga-Konto** (Geräte, Abmelden, Konto löschen), **Daten sichern** (GPX, JSON), **Verbindung und Datenschutz** (unter „Erweitert“ der eigene Relay).
+Die Zurück-Taste des Handys schließt die offene Seite. Während einer Fahrt fragt sie nach, statt zu beenden.
 
 ---
 
@@ -36,13 +40,14 @@ Lade **eine** dieser Varianten auf deinen Webspace:
 
 ## Erste Ausfahrt
 
-1. Seite öffnen. Beim ersten Aufruf wird automatisch ein Gruppenschlüssel erzeugt und an die Adresse gehängt (hinter dem `#`).
-2. Unter **Ich** Namen, Farbe und Symbol setzen.
-3. Auf **Ausfahrt** **Mitfahrer einladen** — per WhatsApp, Signal, wie auch immer. Alle öffnen ihn. Steht jemand neben dir: **QR-Code** und die Kamera des anderen Handys draufhalten.
-4. Jeder tippt **Losfahren** und erlaubt Standort (iOS fragt zusätzlich nach Bewegungssensoren).
-5. Losfahren.
+1. Seite öffnen, oben rechts im **Profil** (beim allerersten Mal: *Einstellungen*) deinen Namen setzen. Ein Gruppenschlüssel wird automatisch erzeugt und hinter dem `#` an die Adresse gehängt.
+2. **Neue Ausfahrt** tippen, Standort erlauben. Du bist am Treffpunkt.
+3. **Link senden**, oder jemandem neben dir den **QR-Code** zeigen.
+4. Wenn alle bereit sind: Jeder tippt **Los** (iOS fragt zusätzlich nach Bewegungssensoren).
 
-**Einladung:** Wer deinen Link zum ersten Mal öffnet, sieht „{Dein Name} lädt dich ein“, trägt seinen Namen ein und wählt ein Trikot. Dein Name steht dafür als `&n=…` im Link, hinter dem `#`, also ohne dass ein Server ihn sieht. Hast du noch keinen Namen gesetzt, fehlt er einfach. Ältere Links ohne `n` funktionieren weiter.
+**Einladung:** Wer deinen Link öffnet, sieht „{Dein Name} wartet auf dich“, trägt seinen Namen ein und ist mit einem Tipp am Treffpunkt. Dein Name steht dafür als `&n=…` im Link, hinter dem `#`, also ohne dass ein Server ihn sieht. Links ohne `n` funktionieren weiter.
+
+**Am Treffpunkt** sendet jedes Handy alle 4 Sekunden „ich bin da“ mit seinem Standort (`p`, `pa`, `po` in `js/lobby.js`), verschlüsselt wie alles andere. Näher als 150 m heißt *bereit*, sonst steht die Entfernung da. Wer die Seite schließt, verschwindet sofort; ohne Lebenszeichen nach einer Minute.
 
 **Tipp fürs iPhone:** Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm". Dann startet sie ohne Adressleiste, fast wie eine echte App — und der Link mit dem Gruppenschlüssel ist gleich mit gespeichert.
 
@@ -56,7 +61,7 @@ Naheliegend wäre der Magnetometer. Auf dem Rad ist er die schlechtere Wahl: Die
 
 `coords.heading` aus dem GNSS-Chip hat das Problem nicht — es kommt aus der Doppler-Verschiebung und ist rein kinematisch. Dafür existiert es nur bei Bewegung.
 
-Also: **oberhalb von 2,5 m/s der GPS-Kurs, darunter der Magnetometer als Rückfall.** Die Kopfzeile zeigt jederzeit, welche Quelle gerade aktiv ist. Im Stand an der Ampel darf der Kompass also ruhig spinnen — sobald du rollst, übernimmt das GPS.
+Also: **oberhalb von 2,5 m/s der GPS-Kurs, darunter der Magnetometer als Rückfall.** Im Stand darf die Richtungsmarke auf der Karte also ruhig spinnen — sobald du rollst, übernimmt das GPS.
 
 ### Es gibt keinen Server, der die Wahrheit kennt
 
@@ -119,7 +124,7 @@ Gegen eine simulierte Ausfahrt mit bekannter Wahrheit — vier Fahrer, ±4 m Pos
 | Überholvorgänge | 4 erkannt bei 3 wahren Kreuzungen |
 | Abriss des Schwächsten | erkannt |
 
-Nachvollziehbar mit `node test/sim.js`. `node test/smoke.js` fährt zusätzlich die echte Seite im Browser durch.
+Nachvollziehbar mit `node test/sim.js`. `python3 test/layout_check.py` tippt sich durch die echte Seite im Browser, mit drei Handys, die sich am Treffpunkt finden.
 
 ---
 
@@ -194,7 +199,7 @@ Die Kacheln werden passend zu Ausschnitt und Drehung auf den Bildschirm gelegt (
 
 **Bedienung wie bei jeder Karte.** Mit einem Finger (oder der Maus) verschieben, mit zwei Fingern zoomen – der Punkt zwischen den Fingern bleibt dabei stehen –, Doppeltippen zoomt hinein, das Mausrad zoomt um den Zeiger, und nach einem schnellen Wisch läuft die Karte kurz aus. Der Knopf **⌖** oben links erscheint, sobald man die Ansicht verändert hat, und stellt sie zurück (ebenso ein Tipp auf „Alle“ oder „Ich“). Verschiebung und Zoom liegen über dem automatischen Ausschnitt: Die Karte folgt der Gruppe weiter, nur eben mit deinem Versatz. Der Zoom ist auf 250 m bis 3 cm je Pixel begrenzt.
 
-**Ruckelfreie Bewegung.** Positionen kommen nur etwa einmal pro Sekunde, die der anderen Fahrer alle zwei; gezeichnet wird mit 30 Bildern pro Sekunde. Karte und Kompass rechnen deshalb zwischen den Meldungen weiter: Aus den letzten beiden Positionen wird ein Tempo geschätzt, der Punkt gleitet damit bis zur nächsten Meldung (höchstens 2,6 s, danach steht er), und trifft sie ein, nähert er sich der echten Position in etwa einer Viertelsekunde an, statt zu springen. Dasselbe gilt für Fahrtrichtung und die Drehung im Modus „Kurs“. In einer Messung mit der Simulation sank der größte Sprung eines Punktes von 4,0 auf 0,5 px (Karte) bzw. von 1,9 auf 0,5 px (Kompass).
+**Ruckelfreie Bewegung.** Positionen kommen nur etwa einmal pro Sekunde, die der anderen Fahrer alle zwei; gezeichnet wird mit 30 Bildern pro Sekunde. Die Karte rechnet deshalb zwischen den Meldungen weiter: Aus den letzten beiden Positionen wird ein Tempo geschätzt, der Punkt gleitet damit bis zur nächsten Meldung (höchstens 2,6 s, danach steht er), und trifft sie ein, nähert er sich der echten Position in etwa einer Viertelsekunde an, statt zu springen. Dasselbe gilt für Fahrtrichtung und die Drehung im Modus „Kurs“. In einer Messung mit der Simulation sank der größte Sprung eines Punktes von 4,0 auf 0,5 px (Karte) bzw. von 1,9 auf 0,5 px (Kompass).
 
 Das ist reine Darstellung. Rang, Lücken und Überholvorgänge rechnen weiter mit den gemeldeten Positionen. Der Preis: Die Anzeige hängt einen Sekundenbruchteil hinter der Wirklichkeit, und wer plötzlich stark bremst, rollt auf dem Bildschirm noch bis zu 2,6 s weiter, bis die nächste Meldung ihn einholt. Zum Vergleich lässt sich die Glättung in der Browser-Konsole mit `Smooth.enabled = false` abschalten. Die Zeichenschleifen laufen nur, solange Karte bzw. Kompass sichtbar sind und die Seite im Vordergrund ist.
 
@@ -208,38 +213,30 @@ Die Prüfbilder dazu liegen in `test/debug/` (`tiles-*.png` zeigen die Straßenk
 
 ---
 
-## Simulation zum Ausprobieren
+## Demo-Fahrt
 
-Unter **Ausfahrt → Ausprobieren → Simulation starten** (oder direkt mit `…/index.html?sim`) fährst du mit vier virtuellen Mitfahrern – Anna, Ben, Carla und Dirk – eine 6-km-Testrunde mit Kurven, zwei Serpentinen und drei Anstiegen. Du bist der Fünfte. Es braucht weder GPS noch Netz, und es wird nichts gesendet.
+Beim ersten Start oder unter **Profil → Hilfe → Demo-Fahrt ansehen** (oder direkt mit `…/index.html?sim`) fährst du mit Anna, Ben, Carla und Dirk eine 6-km-Runde mit zwei Kehren und drei Anstiegen. Es braucht weder GPS noch Netz, es wird nichts gesendet und **nichts gespeichert**.
 
-Die Leiste unten bleibt in jedem Reiter sichtbar:
+Die schmale Leiste gibt es nur in der Demo: **×1 / ×5 / ×20** (Zeitraffer, gerechnet wird immer mit 1 Hz) und **Antritt** (15 Sekunden mit 150 %). Die Positionen laufen durch denselben Weg wie echte Meldungen, samt GPS-Rauschen von rund 4 m. Dirk baut nach etwa vier Minuten ein. **Beenden** führt auf die Seite der Fahrt, wie bei einer echten.
 
-| | |
-|---|---|
-| **×1 / ×5 / ×20** | Zeitraffer. Die Auswertung rechnet dabei mit derselben Taktung von 1 Hz wie in Echtzeit. |
-| **− / +** | Deine Leistung in 10-%-Schritten (50 bis 160 %). Damit hängst du dich an oder lässt dich abhängen. |
-| **Antritt!** | 15 Sekunden mit mindestens 150 %, um zu überholen oder eine Lücke aufzureißen. |
-
-Die Positionen laufen durch denselben Weg wie echte Meldungen, samt GPS-Rauschen von rund 4 m. Kompass, Karte, Profil und Ereignisse zeigen deshalb, was sie auch bei einer echten Ausfahrt zeigen würden. Anna klettert am besten, Ben tritt vor dem ersten Berg an, Dirk baut nach etwa vier Minuten ein und wird abgerissen. Ist der Führende im Ziel, endet die Simulation; **Simulation beenden** (Knopf unten auf dem Ausfahrt-Bildschirm) setzt alles zurück.
-
-Die Bilder zur Simulation und das Prüfskript liegen in `test/debug/`.
+Simulationen aus älteren Versionen liegen noch im Speicher, erscheinen aber nirgends mehr. Löschen: **Profil → Erweitert → Daten**.
 
 ---
 
-## Ghost: gegen eine frühere Fahrt oder einen Plan fahren
+## Schatten: gegen eine frühere Fahrt oder einen Plan fahren
 
-Der Ghost ist ein grauer Mitfahrer, der eine gespeicherte Fahrt noch einmal abfährt – mit seiner damaligen Zeit. Er erscheint überall wie ein echter Fahrer: in der Liste (mit **GHOST**-Marke), auf dem Kompass, auf der Karte (als „G“) und mit Rang und Lücke in Metern und Sekunden. „Du überholst Ghost“ taucht im Verlauf auf. Er wird nicht gesendet, und er zählt nicht zur Führungsarbeit.
+Der Schatten (im Code: *Ghost*) fährt eine gespeicherte Fahrt noch einmal ab, mit der damaligen Zeit. Er steht als hohler Punkt in der Gruppe und auf der Karte. Er wird nicht gesendet und zählt nicht als Führung.
 
-**Speichern.** Jede beendete Ausfahrt und jede Simulation wird automatisch abgelegt (ab 40 Punkten, also rund einer Minute). Alle 60 Sekunden entsteht außerdem ein Entwurf: Ist der Akku leer oder der Browser abgestürzt, wird die Fahrt beim nächsten Öffnen wiederhergestellt.
+**Speichern.** Jede beendete Ausfahrt wird automatisch abgelegt (ab 40 Punkten, also rund einer Minute). Alle 60 Sekunden entsteht außerdem ein Entwurf: Ist der Akku leer oder der Browser abgestürzt, wird die Fahrt beim nächsten Öffnen wiederhergestellt.
 
-**Losfahren.** Unter *Ausfahrt → Ghost → Fahrt als Ghost wählen* (oder in *Fahrten* eine Fahrt öffnen → **Als Ghost fahren**) wählen, dann die Ausfahrt starten. Der Ghost wartet an seinem Startpunkt und fährt los, sobald du näher als 40 m bist. Wer nicht exakt am selben Ort startet, nimmt **Jetzt starten** in der Ghost-Zeile auf dem Ausfahrt-Bildschirm. Mit **Ghost-Tempo** läuft er schneller oder langsamer als damals (z. B. 102 % für einen kleinen Aufschlag auf die Bestzeit). Nach dem Beenden wartet er wieder am Start.
+**Losfahren.** Am Treffpunkt **Strecke** antippen, eine Fahrt wählen und **Gegen dich selbst fahren** einschalten; darunter lässt sich das Tempo ändern (z. B. 102 %). Der Schatten wartet am Startpunkt und fährt los, sobald du näher als 40 m bist.
 
-**Quellen für einen Ghost**
+**Quellen für einen Schatten**
 
 | Quelle | So geht’s |
 |---|---|
 | eigene Fahrt | automatisch gespeichert |
-| GPX **mit** Zeitstempeln | *GPX oder Trainingsplan importieren* – z. B. Export aus Strava, Garmin, Wahoo |
+| GPX **mit** Zeitstempeln | *GPX-Datei laden* – z. B. Export aus Strava, Garmin, Wahoo |
 | GPX-Route **ohne** Zeit | dieselbe Schaltfläche, danach fragt die App nach einem Zieltempo (km/h) |
 | Trainingsplan | JSON-Datei mit Abschnitten, s. u. |
 
@@ -263,16 +260,14 @@ Die Prüfbilder und -skripte liegen in `test/debug/`.
 
 ## Höhenprofil, Route, Replay, Segmente, Rekorde, Bilanz
 
-### Höhenprofil (Ausfahrt → Profil, oder Karte → Profil)
-Die Strecke „abgerollt“: waagerecht die Strecke, senkrecht die Höhe, Anstiege farbig hinterlegt, jeder Fahrer als Punkt mit Anfangsbuchstabe an seiner Stelle (grau „G“ = Ghost, Pfeil am Rand = außerhalb des Ausschnitts). Darunter steht in Worten, was als Nächstes kommt: *„Nächster Anstieg 1 in 410 m · 580 m · +33 Hm · 5,7 %“*. **Alles** zeigt die ganze Strecke, **Voraus** ein Fenster von 400 m zurück bis 4 km voraus.
+### Höhenprofil
+Zu sehen im Replay: waagerecht die Strecke, senkrecht die Höhe, Anstiege kräftig nachgezogen, jeder Fahrer als Punkt (du rot). Unterwegs steht der nächste Anstieg unter der großen Zahl. Ohne Strecke kennt die App nur, was der Führende schon gefahren ist; mit Strecke auch das Stück voraus.
 
-Ohne Route endet das Profil beim Führenden, denn die Live-Achse entsteht erst beim Fahren. Mit einer geladenen Route (nächster Abschnitt) kennt es auch das Stück *vor* dir – dann sind die Anstiege voraus sichtbar.
-
-### Route auf der Karte
-Unter *Ausfahrt → Route → Route wählen* (oder in *Fahrten* eine Fahrt öffnen → **Als Route zeigen**): Die Strecke (eigene Fahrt, GPX-Import oder Plan) liegt dann als Linie unter der Karte, mit Start (Kreis) und Ziel (Quadrat). Ohne Positionen zeigt die Karte die Route; der Knopf **Route** in der Leiste passt den Ausschnitt an sie an. Es gibt bewusst keine Warnung bei Abweichung. Die Wahl bleibt gespeichert.
+### Strecke
+Am Treffpunkt unter **Strecke** wählen, oder auf der Seite einer Fahrt **Nochmal fahren**. Sie liegt als Linie auf der Karte, mit Start (Kreis) und Ziel (Quadrat). Es gibt bewusst keine Warnung bei Abweichung. Die Wahl bleibt gespeichert.
 
 ### Gruppen-Replay
-**Replay** (in der Karte einer Fahrt unter *Fahrten*) spielt die Gruppenfahrt noch einmal ab: Karte, Profil, Rangliste mit Lücken und das jeweils letzte Ereignis. Die Fahrt läuft durch dieselbe Auswertung wie live – Rang, Überholen, Antritte und Abrisse sind also nicht nachgestellt, sondern zum jeweiligen Zeitpunkt berechnet. Tempo ×1/×10/×60/×300, Schieberegler zum Vor- und Zurückspulen (rückwärts wird von vorn neu gerechnet, das dauert bei langen Fahrten einen Moment; „berechne …“ zeigt es an).
+**Replay ansehen** (auf der Seite einer Fahrt) spielt die Gruppenfahrt noch einmal ab: Karte, Profil, Rangliste mit Lücken und das jeweils letzte Ereignis. Die Fahrt läuft durch dieselbe Auswertung wie live – Rang, Überholen, Antritte und Abrisse sind also nicht nachgestellt, sondern zum jeweiligen Zeitpunkt berechnet. Tempo ×1/×10/×60/×300, Schieberegler zum Vor- und Zurückspulen (rückwärts wird von vorn neu gerechnet, das dauert bei langen Fahrten einen Moment; „berechne …“ zeigt es an).
 
 Aufgezeichnet wird jeder Fahrer, dessen Meldungen ankommen, alle 2 s, kompakt (rund 12 Byte je Punkt, fünf Fahrer über drei Stunden ≈ 170 KB). Fährt man allein, gibt es nur die eigene Spur. Wer erst mitten in der Fahrt dazukam, erscheint ab dann. Ein Absturz während der Fahrt rettet die eigene Spur (Entwurf), nicht die der anderen.
 
@@ -287,10 +282,8 @@ Aufgezeichnet wird jeder Fahrer, dessen Meldungen ankommen, alle 2 s, kompakt (r
 
 **Warum die Spur vorher geglättet wird:** Ein GPS-Fix springt um ±4 m; bei 1 Hz addieren diese Zacken rund 20–25 % Weg dazu (eine 6-km-Runde „ist“ dann 7,4 km lang). Ohne Glättung wären Distanz-Rekorde und Segmentlängen zu groß und das Wiederfinden scheiterte an der Längenprüfung. Rohdaten und GPX-Export bleiben unverändert.
 
-**Simulation und echte Fahrten sind getrennte Welten** (Umschalter oben in Segmente/Rekorde): eine erfundene Runde soll keine echten Bestzeiten verdrängen.
-
-### Bilanz (Bilanz in der Fahrtenliste, nach echten Fahrten automatisch)
-Strecke, Fahrzeit, Ø- und Spitzentempo, Höhenmeter; eine kleine Karte der gefahrenen Linien; Führungsarbeit je Fahrer; Highlights (meiste und längste Führung, größter Antritt, höchstes Tempo, Überholmanöver und Abrisse); Anstiege mit den drei Schnellsten; deine Bestzeiten und Rekorde dieser Fahrt. **Als Bild teilen** erzeugt ein PNG (Web Share auf dem Handy, sonst Download). Das Bild enthält nur die gefahrenen Linien, keine Straßenkarte – es verrät die Form der Strecke, aber keinen Ort.
+### Seite der Fahrt
+Beim Auswerten läuft die Fahrt einmal durch dieselbe Rechnung wie live; dabei werden 60 Stichproben genommen, wer wie weit hinter dem Führenden war. Daraus entsteht das Diagramm (gestaucht, damit zehn Meter im Feld auch dann sichtbar bleiben, wenn jemand einen Kilometer zurückliegt) und der Satz darüber. Er behauptet nur, was die Reihenfolge der Stichproben hergibt. **Teilen** erzeugt ein PNG mit deiner Linie ohne Straßenkarte – es verrät die Form der Strecke, aber keinen Ort.
 
 ### Grenzen
 - Segmente, Rekorde und Bilanz gelten für **dieses Gerät** (localStorage, ~5 MB). Löscht der Browser die Seitendaten, sind sie weg; GPX sichert nur die Fahrten selbst.
@@ -301,43 +294,26 @@ Strecke, Fahrzeit, Ø- und Spitzentempo, Höhenmeter; eine kleine Karte der gefa
 
 ## Kurznachrichten per Knopf (ohne Tippen)
 
-Auf dem Ausfahrt-Bildschirm steht unter der Ansicht, in jeder der vier Ansichten, eine Reihe großer Knöpfe: 🛑 **Halt!**, ⏳ **Bitte warten**, 🔧 **Panne**, ⚠️ **Vorsicht!** und 💬 für das Panel mit allen neun (dazu 🚨 **Hilfe!**, 🐢 **Langsamer**, 🚀 **Schneller**, ☕ **Pause?**, 👍 **Alles klar**). Ein Tipp sendet die Nachricht an die Gruppe. Tippen muss niemand.
+**Halt** steht immer auf dem Bildschirm. **Nachricht** öffnet sechs große Felder: **Panne, Vorsicht, Warten, Langsamer, Kaffee?** und **SOS Hilfe!**
 
-**Beim Empfänger** erscheint oben ein Banner mit Emoji und Name („🔧 Anja – Panne“), dringende Nachrichten (Halt, Panne, Vorsicht, Hilfe) rot und 20 Sekunden lang, die anderen 8 Sekunden. Ein Tipp aufs Banner schließt es. Dazu gibt es Vibration (nur Android; iPhone-Browser können das nicht) und einen Eintrag im **Verlauf**.
+**Beim Empfänger** füllen Halt, Panne, Vorsicht und Hilfe den ganzen Bildschirm, mit Name und Entfernung („Dirk, 310 m hinter dir“) und den Knöpfen **Ich warte** und **Auf der Karte zeigen**; nach 25 Sekunden verschwinden sie von selbst. Alles andere ist ein Hinweis über den Knöpfen, der das Tempo nicht verdeckt. Dazu Vibration (nur Android).
 
 **Schutz vor Fehlbedienung**
 - Nach dem Senden 2,5 Sekunden Pause, damit ein Wackeln am Lenker keine Serie auslöst.
-- **Hilfe!** braucht zwei Tipps kurz hintereinander: Der erste macht den Knopf nur rot („Nochmal tippen“), der zweite sendet.
-- Ohne Netz oder ohne gestartete Ausfahrt sagt die App **„Nicht gesendet“**, statt still zu scheitern.
+- **Hilfe!** braucht zwei Tipps. Danach erinnert die App daran, dass nur die Gruppe Bescheid weiß, und bietet **112 anrufen** an.
+- Ohne Netz sagt die App **„Nicht gesendet“**, statt still zu scheitern.
 
-**Was über die Leitung geht:** nur ein kurzer Code („flat“), dein Name und die Zeit – kein Text, kein Emoji, keine Position. Sender und Empfänger ordnen den Code selbst zu. Das hält die Nachricht klein, und eine neuere App mit weiteren Nachrichten stört eine ältere nicht (unbekannte Codes werden verworfen). Sie läuft durch denselben verschlüsselten Kanal wie die Positionen: Broker oder Relay sehen nur Zufallsbytes.
+**Was über die Leitung geht:** nur ein kurzer Code („flat“), dein Name und die Zeit. Sender und Empfänger ordnen den Code selbst zu; unbekannte Codes werden verworfen. Alles läuft durch denselben verschlüsselten Kanal wie die Positionen.
 
-**Zuverlässigkeit:** Der Kanal sendet einmal und bekommt keine Bestätigung. Ein verlorenes „Halt!“ wäre schlimm, deshalb wird jede Nachricht nach 1,5 Sekunden noch einmal gesendet; eine Nachrichten-ID sorgt dafür, dass sie beim Empfänger nur einmal zählt. Nachrichten, die älter als 90 Sekunden sind, werden ignoriert.
-
-**Simulation:** Die virtuellen Mitfahrer schicken zum Ausprobieren ein paar Nachrichten (Ben 👍, Dirk ⏳, Anna ☕, Carla ⚠️). Eigene Nachrichten bleiben in der Simulation lokal („Simulation“).
-
-**Grenzen:** Nachrichten werden nicht gespeichert und erscheinen nicht im Replay. Wer die Seite gerade nicht geöffnet hat, verpasst sie.
+**Zuverlässigkeit:** Der Kanal sendet einmal und bekommt keine Bestätigung. Deshalb geht jede Nachricht nach 1,5 Sekunden noch einmal raus; eine Nachrichten-ID sorgt dafür, dass sie nur einmal zählt. Nachrichten, die älter als 90 Sekunden sind, werden ignoriert.
 
 ---
 
-## Symbol (Emoji) als Icon
+## Aussehen
 
-Unter *Ich → Symbol auf dem Trikot* wählst du aus 24 festen Symbolen (🚴 🦊 🐻 🐼 🐯 🦁 🐸 🐵 🦄 🐺 🦅 🐝 🦉 🐧 🐢 🐇 🔥 ⚡ ⭐ 🍀 🚀 🍕 ☕ 🎸) oder „–“ für keins. Getippt wird nichts. Die Farbe bleibt; das Symbol kommt dazu.
+Farben wählt niemand: Du bist rot, alle anderen schwarz (nachts weiß), der Name steht daneben. Trikotfarben und Emoji gibt es nicht mehr; Meldungen älterer Versionen mit `c` und `j` werden weiter verstanden, die Angaben aber nicht gezeigt.
 
-**Wo es erscheint**
-- **Karte:** das Symbol steht im (etwas größeren) Punkt, der Rang wandert vor den Namen („2 Anna“) – die Rangfolge geht nicht verloren.
-- **Kompass:** das Symbol im Punkt, ▲/▼ (vorne/hinten) als kleines Dreieck daneben.
-- **Fahrerliste** im Kompass, **Höhenprofil** (statt des Anfangsbuchstabens), **Replay**, **Nachrichten-Banner** („🐢 Dirk – Bitte warten“) und **Bilanz** (Anzeige und Bild).
-
-**Die Schrift** (Archivo, SIL Open Font License, `fonts/OFL.txt`) liegt im Ordner `fonts/`. Die Seite lädt nichts von Google Fonts.
-
-**Die Emoji sind Bilder, keine Schrift.** Ob ein Emoji als Zeichen erscheint, hängt von einer Schrift des Geräts ab. Fehlt sie (manche Linux-Systeme, Browser in WSL), bleiben Kästchen oder Lücken. Deshalb liefert die App die benötigten 33 Symbole (die 24 zur Auswahl plus die der Nachrichten und der Bestzeiten) selbst mit, als kleine SVG-Grafiken in `js/emoji.js`, zusammen rund 45 KB. Sie sehen überall gleich aus, funktionieren auch in Karte, Kompass und Profil (SVG) und im Bild der Bilanz. Sie brauchen kein Netz.
-
-**Lizenz:** Die Grafiken sind [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc. und Mitwirkende, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) – unverändert übernommen, nur Leerraum entfernt. Die Quellenangabe steht in der App unter „Ich → Info“ und im Kopf von `js/emoji.js`. Wer die App weitergibt, muss sie beibehalten.
-
-**Was über die Leitung geht:** nur die **Nummer** aus der Liste (`"j": 5`), kein Text und kein Emoji. Wer kein Symbol gewählt hat, sendet nichts Zusätzliches – die Meldung bleibt wie bisher. Beim Empfänger wird die Nummer geprüft: Eine Zahl außerhalb der Liste, ein Bruch, ein Text oder ein Objekt gelten als „kein Symbol“. Damit lässt sich nichts einschleusen (getestet mit `<img src=x onerror=…>` als „Symbol“; jedes Bild im Dokument ist ein mitgeliefertes Symbol). Die Liste darf nur hinten wachsen, sonst zeigen ältere Apps ein falsches Symbol.
-
-**Grenzen:** Der Ghost behält sein „G“. Ältere Fahrten ohne Symbol zeigen weiter die Rangzahl. Sollen weitere Symbole dazukommen, muss die Grafik in `js/emoji.js` ergänzt werden; die Auswahl selbst steht in `UI.EMOJIS` in `js/ui.js`.
+Die Farben stehen als Variablen oben in `css/app.css` (`--me` ist das Rot). `.live.climb` färbt den Bildschirm im Anstieg um. Die Schrift (Host Grotesk, SIL Open Font License, `fonts/OFL.txt`) liegt im Ordner `fonts/`. Die Seite lädt nichts von Google Fonts.
 
 ---
 
@@ -373,7 +349,7 @@ den Stand vom letzten Abruf.
 
 **Datenschutz:** Deine Strecken sieht **nur du**. Die anderen sehen Zahlen und Fahrtnamen. Willst du eine
 Fahrt zeigen, teilst du sie ausdrücklich („Fahrten → Fahrt öffnen → In der Liga teilen"); dann fehlen die ersten und letzten
-300 m, damit dein Zuhause nicht auftaucht, und die anderen können sie als Ghost laden. Gruppenaufzeichnungen
+300 m, damit dein Zuhause nicht auftaucht, und die anderen können gegen ihre Zeit fahren. Gruppenaufzeichnungen
 (mit Positionen anderer) werden nie hochgeladen. Alles ist jederzeit löschbar (Fahrt, Liga verlassen, Konto).
 Die Daten liegen bei Cloudflare, nicht Ende-zu-Ende verschlüsselt.
 
@@ -384,7 +360,7 @@ Die Daten liegen bei Cloudflare, nicht Ende-zu-Ende verschlüsselt.
 
 ## Sprache: Deutsch / English
 
-Unter **Ich → Darstellung** schaltet der Knopf „Sprache“ zwischen Deutsch und Englisch um. Die Wahl wird auf dem
+Unter **Profil → Sprache** schaltest du zwischen Deutsch und Englisch um. Die Wahl wird auf dem
 Gerät gemerkt; der Startzustand ist Deutsch. Mit `?lang=en` (oder `?lang=de`) im Link geht es auch direkt.
 Der Gruppenlink zum Teilen enthält die Sprache absichtlich nicht – jeder wählt selbst.
 

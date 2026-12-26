@@ -3,171 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#2436e8">
+<meta name="theme-color" content="#f3f4f4">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Gruppenausfahrt</title>
-<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 <script src="js/theme.js"></script>
 </head>
 <body>
 
-<header>
-    <span id="netDot"></span>
-    <span class="grow" id="netTxt">nicht verbunden</span>
-    <span id="hdSrc" class="num">--</span>
-</header>
+<!-- Connection: only visible while something is wrong -->
+<header id="net" hidden><span id="netTxt"></span></header>
 
 <main>
 
-    <!-- ============ Ride: ready state, then the live screen ============ -->
+    <!-- ============ Home, and the live screen while riding ============ -->
     <section class="view active" id="v-ride">
 
-        <!-- Ready: everything you do BEFORE the start -->
-        <div class="ready scroll" id="rideReady">
-            <!-- The route as a picture (js: renderHero) -->
-            <div class="hero">
-                <h1 class="herot" id="heroTitle"></h1>
-                <div class="herom" id="heroMeta"></div>
-                <svg id="heroSvg" viewBox="0 0 390 240" preserveAspectRatio="none" aria-hidden="true"></svg>
-            </div>
-            <button class="btn bigstart" id="btnStart"><span>Losfahren</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-            <button class="ligarow" id="ligaRowReady" hidden aria-label="Liga-Stand, tippen wechselt die Kategorie"></button>
-            <div class="btnrow">
-                <button class="btn" id="btnShare">Mitfahrer einladen</button>
-                <button class="btn" id="btnQr">QR-Code</button>
-            </div>
+        <!-- First start: nothing ridden yet -->
+        <div class="first" id="homeFirst" hidden>
+            <div class="firstline" id="firstArt"></div>
+            <h1>Zusammen fahren, auch wenn es reißt.</h1>
+            <p class="lead">Du siehst live, wer vorn ist, wer fehlt und wie weit.</p>
+            <button class="btn go" data-start><span>Erste Ausfahrt</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <button class="btn line" id="btnDemo">Demo-Fahrt ansehen</button>
+            <button class="txt" data-go="more">Einstellungen</button>
+        </div>
 
-            <div class="setlist">
-                <div class="setitem">
-                    <button class="setrow" id="btnRoutePick"><span>Route</span><b id="routeName"></b></button>
-                    <div class="setmore" id="routeMore" hidden>
-                        <div class="note" id="routeState"></div>
-                        <button class="btn" id="btnRouteOff" hidden>Route entfernen</button>
-                    </div>
-                </div>
-                <div class="setitem">
-                    <button class="setrow" id="btnGhostPick"><span>Ghost</span><b id="ghostName"></b></button>
-                    <div class="setmore" id="ghostMore" hidden>
-                        <div class="note" id="ghostState"></div>
-                        <div id="ghostPaceBox" hidden>
-                            <label for="ghostPace">Ghost-Tempo</label>
-                            <select id="ghostPace">
-                                <option value="0.9">90 % – gemütlicher als damals</option>
-                                <option value="0.95">95 %</option>
-                                <option value="1" selected>100 % – wie damals</option>
-                                <option value="1.02">102 %</option>
-                                <option value="1.05">105 %</option>
-                                <option value="1.1">110 % – schneller als damals</option>
-                            </select>
-                        </div>
-                        <button class="btn" id="btnGhostOff" hidden>Ghost entfernen</button>
-                    </div>
-                </div>
-                <div class="setitem"><button class="setrow mechip" id="meChip" aria-label="Name und Trikot ändern"></button></div>
-                <div class="setitem"><button class="setrow" id="btnSim"><span>Ohne GPS testen</span><b>Simulation</b></button></div>
+        <!-- Home: the last ride, and one button -->
+        <div class="home" id="home" hidden>
+            <div class="vhead"><div><h1 id="homeTitle"></h1><div class="sub1" id="homeSub"></div></div>
+                <button class="avatar" id="btnMe" data-go="more" aria-label="Dein Profil"></button></div>
+            <div class="homemap" id="homeMap" role="button" tabindex="0" aria-label="Letzte Fahrt ansehen"></div>
+            <div class="homefoot">
+                <button class="row" data-go="liga"><span id="homeLiga">Liga</span><b id="homeLigaV"></b></button>
+                <button class="row" data-go="rides"><span>Alle Fahrten</span><b id="homeRides"></b></button>
+                <button class="btn go" id="btnNew" data-start><span>Neue Ausfahrt</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
             </div>
-            <details class="fold">
-                <summary>Gruppenlink anzeigen oder neue Gruppe öffnen</summary>
-                <div class="note" id="linkNote"></div>
-                <button class="btn" id="btnNewRoom">Neue Gruppe öffnen</button>
-            </details>
         </div>
 
         <!-- Live: what you need WHILE riding -->
         <div class="live" id="rideLive">
-            <div class="speedrow">
-                <div class="speedl">
-                    <span class="speedbig num" id="mySpeed">--</span>
-                    <span class="speedunit">km/h</span>
-                </div>
-                <button class="dialbtn" id="btnDial" aria-pressed="false" aria-label="Kompass: in welcher Richtung sind die anderen?"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3z"/></svg></button>
-                <div class="rankbox">
-                    <div class="rankbig num" id="myRank">–</div>
-                    <div class="ranklbl" id="myRankLbl">Position</div>
-                </div>
-            </div>
-
-            <div class="climbnow num" id="climbNow" hidden></div>
-            <div class="segbanner" id="segBanner" hidden></div>
-            <button class="ligarow" id="ligaRow" hidden aria-label="Liga-Stand, tippen wechselt die Kategorie"></button>
-            <div class="ghostrow" id="ghostLive" hidden><span id="ghostLiveTxt"></span><button id="btnGhostNow">Jetzt starten</button></div>
-
-            <div class="seg switcher" role="tablist" aria-label="Ansicht">
-                <button data-lv="compass" class="on">Straße</button>
-                <button data-lv="map">Karte</button>
-                <button data-lv="prof">Profil<span class="bdg" id="bdgClimbs" hidden>0</span></button>
-                <button data-lv="log">Ereignisse<span class="bdg" id="bdgLog" hidden>0</span></button>
-            </div>
-
-            <div class="lpane active" id="lv-compass">
-                <div class="compasswrap">
-                    <svg id="compass" viewBox="-100 -100 200 200" aria-label="Richtung zu den anderen">
-                        <circle class="cring faint" cx="0" cy="0" r="30"></circle>
-                        <circle class="cring faint" cx="0" cy="0" r="62"></circle>
-                        <circle class="cring" cx="0" cy="0" r="92"></circle>
-                        <!-- labelled at the bottom: the direction-of-travel marker sits at the top -->
-                        <text class="clbl" x="3" y="34">30 m</text>
-                        <text class="clbl" x="3" y="66">150 m</text>
-                        <text class="clbl" x="3" y="96">500 m</text>
-                        <!-- own direction of travel: always up (track-up) -->
-                        <polygon class="cnose" points="0,-99 -5,-89 5,-89"></polygon>
-                        <text class="chead" x="0" y="8" text-anchor="middle" id="cCenter">DU</text>
-                        <g id="cPeers"></g>
-                    </svg>
-                </div>
+            <div class="lpane active" id="lv-group">
+                <div class="bigrow"><span class="bignum num" id="mySpeed">--</span><span class="bigunit" id="bigUnit">km/h</span></div>
+                <div class="nowrow" id="nowRow"><div class="nowtxt num"><span id="nowL"></span><span id="nowR"></span></div><div class="nowbar" id="nowBar"><i id="nowFill"></i></div></div>
+                <div class="segbanner" id="segBanner" hidden></div>
+                <button class="ligarow num" id="ligaRow" hidden aria-label="Liga-Stand, tippen wechselt die Kategorie"></button>
                 <div class="riders" id="riderList"></div>
             </div>
-
             <div class="lpane" id="lv-map">
                 <div class="mapmount" id="liveMap"></div>
-                <div class="profstrip" id="mapProf" hidden>
-                    <svg id="mapProfSvg" aria-label="Höhenprofil"></svg>
-                    <div class="profinfo" id="mapProfInfo"></div>
-                </div>
+                <div class="mapcard num"><span class="mapbig" id="mapSpeed">--</span><span class="maptxt"><span id="mapL"></span><span id="mapR"></span></span></div>
             </div>
-
-            <div class="lpane scroll" id="lv-prof">
-                <div class="profcard">
-                    <svg id="climbProfSvg" aria-label="Höhenprofil"></svg>
-                    <div class="profinfo" id="climbProfInfo"></div>
+            <div id="simbar" hidden>
+                <span class="simtag">Demo</span>
+                <div class="tabs" role="group" aria-label="Zeitraffer">
+                    <button data-warp="1" class="on">×1</button><button data-warp="5">×5</button><button data-warp="20">×20</button>
                 </div>
-                <div class="seg profmode" role="group" aria-label="Ausschnitt des Profils">
-                    <button data-pm="all">Alles</button>
-                    <button data-pm="ahead">Voraus</button>
-                </div>
-                <h2>Bergsprints</h2>
-                <div id="climbList"></div>
+                <button class="simatk" id="btnSimAttack">Antritt</button>
             </div>
-
-            <div class="lpane scroll" id="lv-log">
-                <h2>Führungsarbeit</h2>
-                <div id="frontWork"></div>
-                <h2>Was passiert ist</h2>
-                <div id="eventList"></div>
+            <div class="acts">
+                <button class="act halt" id="btnHalt" data-msg="stop">Halt</button>
+                <button class="act" id="btnMsg">Nachricht</button>
             </div>
-
-            <div class="quickrow" id="quickRow" aria-label="Schnellnachrichten an die Gruppe"></div>
-            <button class="btn endbtn" id="btnStop">Ausfahrt beenden</button>
+            <div class="livenav">
+                <button data-lv="group" class="on" aria-pressed="true">Gruppe</button>
+                <button data-lv="map" aria-pressed="false">Karte</button>
+                <button id="btnStop">Beenden</button>
+            </div>
         </div>
     </section>
 
-    <!-- ============ Rides: history ============ -->
+    <!-- ============ Meeting point: who is here? ============ -->
+    <section class="view" id="v-lobby">
+        <div class="vhead"><h1 id="lobbyTitle">Wer ist da?</h1><button class="x" data-go="ride" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="lobbymap" id="lobbyMap"></div>
+        <div class="lobbylist" id="lobbyList"></div>
+        <div class="invitecard">
+            <button id="btnQr" aria-label="QR-Code groß anzeigen"></button>
+            <div><span>Noch jemand dabei?</span><button class="btn line small" id="btnShare">Link senden</button></div>
+        </div>
+        <div class="lobbyfoot">
+            <button class="row plain" data-go="route"><span>Strecke</span><b id="routeName"></b></button>
+            <button class="btn me" id="btnStart"><span>Los</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        </div>
+    </section>
+
+    <!-- ============ Choose a route ============ -->
+    <section class="view" id="v-route">
+        <div class="vhead"><h1>Strecke</h1><button class="x" data-go="lobby" aria-label="Zurück"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button></div>
+        <div class="routelist" id="routeList" role="group" aria-label="Strecke wählen"></div>
+        <div class="racecard" id="raceCard" hidden>
+            <button class="switchrow" id="btnRace" aria-pressed="false"><span><b id="raceTitle"></b><small id="raceNote"></small></span><i class="switch"></i></button>
+            <label id="racePace" hidden><span>Tempo</span>
+                <select id="ghostPace">
+                    <option value="0.9">90 %, gemütlicher als damals</option>
+                    <option value="0.95">95 %</option>
+                    <option value="1" selected>wie damals</option>
+                    <option value="1.02">102 %</option>
+                    <option value="1.05">105 %</option>
+                    <option value="1.1">110 %, schneller als damals</option>
+                </select></label>
+        </div>
+        <div class="note msg" id="routeMsg"></div>
+        <div class="lobbyfoot">
+            <button class="btn line" data-import>GPX-Datei laden</button>
+            <button class="btn go" data-go="lobby"><span>Übernehmen</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        </div>
+    </section>
+
+    <!-- ============ All rides ============ -->
     <section class="view scroll" id="v-rides">
-        <div class="vhead"><h1>Fahrten</h1><button class="btn" id="btnImport" aria-label="GPX oder Trainingsplan importieren">GPX laden</button></div>
-        <div class="subtabs">
-            <div class="seg" role="tablist" aria-label="Fahrten, Segmente und Rekorde">
-                <button data-sub="rides" class="on">Alle</button>
-                <button data-sub="seg">Segmente</button>
-                <button data-sub="rec">Rekorde</button>
-            </div>
+        <div class="vhead"><div><h1 id="ridesTitle"></h1><div class="sub1" id="ridesSub"></div></div><button class="x" data-go="ride" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="ridesmap" id="ridesMap"></div>
+        <div class="tabs" role="tablist" aria-label="Fahrten, Segmente und Rekorde">
+            <button data-sub="rides" class="on">Fahrten</button><button data-sub="seg">Segmente</button><button data-sub="rec">Rekorde</button>
         </div>
         <div class="sub" id="sub-rides">
-            <input type="file" id="fileImport" accept=".gpx,.json,application/json,application/gpx+xml,text/xml" hidden>
-            <div class="note" id="rideMsg"></div>
+            <div class="note msg" id="rideMsg"></div>
             <div id="rideList"></div>
+            <button class="btn line" data-import id="btnImport">GPX-Datei laden</button>
+            <input type="file" id="fileImport" accept=".gpx,.json,application/json,application/gpx+xml,text/xml" hidden>
         </div>
         <div class="sub" id="sub-seg" hidden><div id="segPane"></div></div>
         <div class="sub" id="sub-rec" hidden><div id="recPane"></div></div>
@@ -178,135 +138,76 @@
         <div class="ligaroot" id="ligaRoot"></div>
     </section>
 
-    <!-- ============ More: settings ============ -->
+    <!-- ============ Profile and settings ============ -->
     <section class="view scroll" id="v-more">
-        <div class="mehero">
-            <div class="metop"><h1 id="meTitle"></h1><div id="meJersey"></div></div>
-            <label for="inName">Name</label>
-            <input type="text" id="inName" maxlength="14" placeholder="Dein Name" autocomplete="off">
-            <label>Trikotfarbe</label>
-            <div class="swatches" id="swatches"></div>
-        </div>
-        <h2>Symbol auf dem Trikot</h2>
-        <div class="emojis" id="emojiPick" role="group" aria-label="Symbol wählen"></div>
+        <div class="vhead"><div><h1 id="meTitle"></h1><div class="sub1">so sehen dich die anderen</div></div><button class="x" data-go="ride" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <label class="field" for="inName"><span>Name</span><input type="text" id="inName" maxlength="14" placeholder="Dein Name" autocomplete="off"></label>
+        <div class="field"><span>Hell oder dunkel</span><div class="tabs" id="btnTheme" role="group" aria-label="Darstellung"><button data-th="auto">Auto</button><button data-th="sun">Hell</button><button data-th="dark">Dunkel</button></div></div>
+        <div class="field"><span>Sprache</span><div class="tabs" id="btnLang" role="group" aria-label="Sprache"><button data-lang="de">Deutsch</button><button data-lang="en">English</button></div></div>
+        <button class="field" id="btnTiles" aria-pressed="false"><span>Straßenkarte</span><i class="switch"></i></button>
+        <details class="fold"><summary>Standort und Datenschutz</summary><div class="note" id="privacyNote"></div><div class="note" id="netNote"></div></details>
+        <details class="fold"><summary>Liga-Konto</summary><div id="accountRoot"></div></details>
 
-        <h2>Darstellung</h2>
-        <div class="seg themes" id="btnTheme" role="group" aria-label="Darstellung">
-            <button data-th="auto">Auto</button>
-            <button data-th="sun">Sonne</button>
-            <button data-th="dark">Nacht</button>
-        </div>
-        <button class="btn" id="btnLang"></button>
+        <h2>Hilfe</h2>
+        <details class="fold"><summary>So funktioniert es</summary>
+            <div class="note"><p>Tippe auf „Neue Ausfahrt“ und schick den anderen den Link. Wer ihn öffnet, ist dabei, ohne Konto.</p>
+            <p>Am Treffpunkt siehst du, wer schon da ist. Mit „Los“ startet deine Fahrt, jeder tippt das bei sich.</p>
+            <p>Unterwegs ist der rote Punkt immer du. Darüber fahren die anderen vor dir, darunter die hinter dir.</p>
+            <p>Im Anstieg wird der Bildschirm rot. Mit einer Strecke zählt die große Zahl dann die Meter bis oben.</p>
+            <p>Lass das Handy an: Ist der Bildschirm aus, bekommt der Browser keinen Standort mehr.</p></div></details>
+        <button class="row" id="btnSim"><span>Demo-Fahrt ansehen</span><b class="mut">ohne GPS</b></button>
+        <a class="row" href="https://github.com/nickel-tim/groupride/issues" target="_blank" rel="noopener"><span>Problem melden</span><b class="mut">GitHub</b></a>
 
-        <h2>Liga-Konto</h2>
-        <div id="accountRoot"></div>
-
-        <h2>Daten sichern</h2>
-        <div class="btnrow">
-            <button class="btn" id="btnGpx">Eigene Spur als GPX</button>
-            <button class="btn" id="btnExport">Ausfahrt als JSON</button>
-        </div>
-        <div class="note">Gespeicherte Fahrten liegen nur in diesem Browser. Jede Fahrt lässt sich unter „Fahrten“ als GPX sichern.</div>
-
-        <h2>Verbindung und Datenschutz</h2>
-        <div class="note" id="netNote"></div>
-        <details class="fold">
-            <summary>Erweitert: eigener Relay</summary>
-            <label for="inRelay">Eigener Relay (optional)</label>
+        <h2>Erweitert</h2>
+        <details class="fold"><summary>Gruppenlink und neue Gruppe</summary>
+            <div class="note" id="linkNote"></div>
+            <button class="btn line" id="btnNewRoom">Neue Gruppe öffnen</button></details>
+        <details class="fold"><summary>Eigener Server</summary>
+            <label for="inRelay">Adresse des Relays</label>
             <input type="url" id="inRelay" placeholder="wss://dein-worker.workers.dev" autocomplete="off">
-            <button class="btn" id="btnRelay">Relay übernehmen und neu laden</button>
-        </details>
-        <div class="warnbox" id="privacyNote"></div>
-
-        <h2>Info</h2>
-        <div class="note">Emoji-Grafiken: <a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener">Twemoji</a>, © Twitter, Inc. und Mitwirkende, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY 4.0</a>.</div>
-        <div style="height:24px"></div>
+            <button class="btn line" id="btnRelay">Übernehmen und neu laden</button></details>
+        <details class="fold"><summary>Daten</summary>
+            <div class="note">Gespeicherte Fahrten liegen nur in diesem Browser. Jede Fahrt lässt sich auf ihrer Seite als GPX sichern.</div>
+            <button class="btn line" id="btnExport">Letzte Auswertung als JSON</button>
+            <button class="btn line" id="btnOldSims" hidden></button></details>
+        <div style="height:32px"></div>
     </section>
 
 </main>
 
-<!-- Simulation controls: visible in every view while it is running -->
-<div id="simbar" hidden>
-    <span class="simtag">SIM</span>
-    <div class="seg" role="group" aria-label="Zeitraffer">
-        <button data-warp="1" class="on">×1</button>
-        <button data-warp="5">×5</button>
-        <button data-warp="20">×20</button>
-    </div>
-    <div class="seg" role="group" aria-label="Deine Leistung">
-        <button id="simLess" aria-label="Weniger Leistung">−</button>
-        <button id="simEffort" class="val" disabled>100 %</button>
-        <button id="simMore" aria-label="Mehr Leistung">+</button>
-    </div>
-    <button class="simatk" id="btnSimAttack">Antritt!</button>
-    <span class="simmsg" id="simMsg"></span>
-</div>
-
-<nav>
-    <button class="on" data-v="ride"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.500 16.500l4-7h6l3 7M9.500 9.500l3.500 7 2.500-7M15.500 9.500l-1-3H17"/></svg>Ausfahrt</button>
-    <button data-v="rides"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l5-9 4 5 3-6 6 10z"/></svg>Fahrten</button>
-    <button data-v="liga"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V7h8v13M8 12H3v8h18v-9h-5"/></svg>Liga</button>
-    <button data-v="more"><svg class="ni" viewBox="0 0 40 40" style="stroke-width:3.5" aria-hidden="true"><path d="M13 4L2 11l5 9 4-2v19h18V18l4 2 5-9-11-7c-2 4.5-12 4.5-14 0z"/></svg>Ich</button>
-</nav>
-
-<!-- Messages: incoming banners and the selection of all short messages -->
+<!-- Messages: short notes at the top, urgent ones over the whole screen, and the choice -->
 <div id="msgBanner" class="msgbanner" aria-live="assertive"></div>
-<div id="msgPanel" class="overlay" hidden>
-    <div class="qrcard msgcard" role="dialog" aria-modal="true" aria-label="Nachricht an die Gruppe">
-        <div class="qrttl">Nachricht an die Gruppe</div>
-        <div class="msggrid" id="msgGrid"></div>
-        <button class="btn" id="msgClose">Schließen</button>
-    </div>
+<div id="msgFull" class="full" role="alertdialog" aria-modal="true" aria-labelledby="mfTitle" hidden>
+    <div class="mftop"><span id="mfIcon"></span><h1 id="mfTitle"></h1><p id="mfText"></p></div>
+    <div id="mfActs"></div>
 </div>
-
-<!-- Picker: choose a saved ride as ghost or route -->
-<div id="pickOverlay" class="overlay" hidden>
-    <div class="qrcard" role="dialog" aria-modal="true" aria-label="Fahrt wählen">
-        <div class="qrttl" id="pickTitle">Fahrt wählen</div>
-        <div class="note" id="pickNote"></div>
-        <div id="pickList"></div>
-        <button class="btn" id="pickClose">Schließen</button>
-    </div>
+<div id="msgPanel" class="page" role="dialog" aria-modal="true" aria-label="Nachricht an die Gruppe" hidden>
+    <div class="vhead"><h1>An alle</h1><button class="x" id="msgClose" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="msggrid" id="msgGrid"></div>
 </div>
 
 <!-- End the ride: a second tap, so that a stray touch on the bike does not close it -->
 <div id="endOverlay" class="overlay" hidden>
-    <div class="qrcard" role="dialog" aria-modal="true" aria-label="Ausfahrt beenden?">
-        <div class="qrttl">Ausfahrt beenden?</div>
-        <div class="note">Sie wird gespeichert und gleich ausgewertet.</div>
-        <button class="btn stop" id="endYes">Beenden</button>
-        <button class="btn" id="endNo">Weiterfahren</button>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Ausfahrt beenden?">
+        <h1>Fertig für heute?</h1>
+        <button class="btn go" id="endYes"><span>Ja, beenden</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <button class="btn line" id="endNo">Weiterfahren</button>
     </div>
 </div>
 
-<!-- Details of a saved ride: all actions in one place -->
-<div id="rideOverlay" class="overlay" hidden>
-    <div class="qrcard" role="dialog" aria-modal="true" aria-label="Fahrt">
-        <div class="qrttl" id="rideTitle"></div>
-        <div class="note" id="rideMeta"></div>
-        <div id="rideActs"></div>
-        <button class="btn" id="rideClose">Schließen</button>
-    </div>
-</div>
-
-<!-- Summary of a ride -->
-<div id="sumOverlay" class="overlay" hidden>
-    <div class="qrcard sumcard" role="dialog" aria-modal="true" aria-label="Bilanz der Ausfahrt">
-        <div id="sumBusy" class="note" hidden>Bilanz wird berechnet …</div>
-        <div id="sumBody"></div>
-        <div class="actgrid">
-            <button class="btn go" id="sumShare">Als Bild teilen</button>
-            <button class="btn" id="sumReplay">Replay ansehen</button>
-        </div>
-        <button class="btn" id="sumClose">Schließen</button>
-        <div class="note" id="sumMsg"></div>
-    </div>
+<!-- Page of a ride: right after it, and from the list -->
+<div id="sumOverlay" class="page scroll" role="dialog" aria-modal="true" aria-label="Fahrt" hidden>
+    <button class="x sumx" id="sumClose" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="sumBusy" class="note" hidden>Wird ausgewertet …</div>
+    <div id="sumBody"></div>
+    <div class="note msg" id="sumMsg"></div>
+    <div class="sumacts" id="sumActs"></div>
 </div>
 
 <!-- Create a segment: choose a section of a saved ride -->
 <div id="segEdit" class="overlay" hidden>
-    <div class="qrcard segedit" role="dialog" aria-modal="true" aria-label="Segment anlegen">
-        <div class="qrttl">Segment anlegen</div>
+    <div class="sheet segedit" role="dialog" aria-modal="true" aria-label="Segment anlegen">
+        <h1>Segment anlegen</h1>
         <label for="seRide">Aus Fahrt</label>
         <select id="seRide"></select>
         <svg id="seSvg" class="seprev" aria-label="Vorschau"></svg>
@@ -317,22 +218,22 @@
         <div class="note" id="seStats"></div>
         <label for="seName">Name</label>
         <input type="text" id="seName" maxlength="40" placeholder="z. B. Buchberg-Rampe" autocomplete="off">
-        <button class="btn go" id="seSave">Segment speichern</button>
-        <button class="btn" id="seCancel">Abbrechen</button>
+        <button class="btn go mid" id="seSave">Segment speichern</button>
+        <button class="btn line" id="seCancel">Abbrechen</button>
         <div class="note" id="seMsg"></div>
     </div>
 </div>
 
 <!-- Replay: play a group ride back once more, full screen -->
 <div id="replay" class="replay" hidden>
-    <div class="rp-head"><b id="rpTitle"></b><button id="rpClose" aria-label="Schließen">✕</button></div>
+    <div class="rp-head"><b id="rpTitle"></b><button id="rpClose" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="mapmount" id="rpMap"></div>
     <div class="profstrip" id="rpProf">
         <svg id="rpProfSvg" aria-label="Höhenprofil"></svg>
         <div class="profinfo" id="rpProfInfo"></div>
     </div>
     <div class="rp-ctl">
-        <button class="rp-play go" id="rpPlay" aria-label="Abspielen">▶</button>
+        <button class="rp-play go" id="rpPlay" aria-label="Abspielen"></button>
         <input type="range" id="rpSlider" min="0" max="1000" value="0" aria-label="Zeit">
         <span class="num rp-time" id="rpTime">0:00 / 0:00</span>
     </div>
@@ -348,29 +249,26 @@
 </div>
 
 <!-- First screen for somebody who opened an invitation link -->
-<div id="joinView" class="join" role="dialog" aria-modal="true" aria-label="Einladung" hidden>
-    <div class="jointop"><h1 id="joinTitle"></h1><p id="joinSub"></p></div>
+<div id="joinView" class="page join" role="dialog" aria-modal="true" aria-label="Einladung" hidden>
     <div class="joinart" id="joinArt"></div>
     <div class="joinform">
-        <label for="joinName">Dein Name</label>
-        <input type="text" id="joinName" maxlength="14" placeholder="z. B. Tim" autocomplete="nickname">
-        <label>Dein Trikot</label>
-        <div class="swatches" id="joinSw"></div>
-        <button class="btn hl" id="btnJoin">Mitfahren</button>
-        <div class="note">Ohne Konto. Deinen Standort sieht nur diese Gruppe, und nur während der Fahrt.</div>
+        <h1 id="joinTitle"></h1>
+        <p class="lead">Fahrt zusammen und seht live, wer wo ist. Ohne Konto, ohne Installation.</p>
+        <label for="joinName">Wie heißt du?</label>
+        <input type="text" id="joinName" maxlength="14" placeholder="Dein Name" autocomplete="nickname">
+        <button class="btn me" id="btnJoin"><span>Mitfahren</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <div class="note">Deinen Standort sieht nur diese Gruppe, vom Treffpunkt bis zum Ende der Fahrt.</div>
     </div>
 </div>
 
-<!-- Invitation by QR code: full screen so that the other phone's camera
+<!-- Invitation by QR code: large, so that the other phone's camera
      reads the code reliably even at arm's length -->
 <div id="qrOverlay" class="overlay" hidden>
-    <div class="qrcard" role="dialog" aria-modal="true" aria-label="QR-Code zum Beitreten">
-        <div class="qrttl">Zum Mitfahren scannen</div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="QR-Code zum Beitreten">
+        <h1>Scannen und mitfahren</h1>
         <div id="qrBox"></div>
-        <div class="qrnote">Kamera-App des anderen Handys draufhalten und den Link öffnen.
-            Der Code enthält den Gruppenschlüssel – nur zeigen, wenn die Person wirklich
-            mitfahren soll.</div>
-        <button class="btn" id="btnQrClose">Schließen</button>
+        <div class="note">Der Code enthält den Gruppenschlüssel. Zeig ihn nur, wenn die Person wirklich mitfahren soll.</div>
+        <button class="btn line" id="btnQrClose">Schließen</button>
     </div>
 </div>
 
@@ -384,11 +282,11 @@
 <script src="js/crypto.js"></script>
 <script src="js/net.js"></script>
 <script src="js/sensors.js"></script>
-<script src="js/emoji.js"></script>
 <script src="js/qrcode.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/map.js"></script>
+<script src="js/routemap.js"></script>
 <script src="js/profile.js"></script>
 <script src="js/maptouch.js"></script>
 <script src="js/mapctl.js"></script>
@@ -400,6 +298,7 @@
 <script src="js/summary.js"></script>
 <script src="js/segui.js"></script>
 <script src="js/messages.js"></script>
+<script src="js/lobby.js"></script>
 <script src="js/replayui.js"></script>
 <script src="js/ghost.js"></script>
 <script src="js/liga-codec.js"></script>

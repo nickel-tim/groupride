@@ -21,10 +21,10 @@ var Theme = (function () {
         var c = choice();
         return c === 'auto' ? (mq && mq.matches ? 'dark' : 'sun') : c;
     }
-    /* Colour of the phone's own status bar: that of the field at the top of the page */
-    function chrome() {
+    /* Colour of the phone's own status bar: that of the page, or the given one (climb) */
+    function chrome(color) {
         var mt = document.querySelector('meta[name=theme-color]');
-        if (mt && document.body) mt.setAttribute('content', getComputedStyle(document.body).backgroundColor);
+        if (mt && document.body) mt.setAttribute('content', color || getComputedStyle(document.body).backgroundColor);
     }
     function apply() { document.documentElement.setAttribute('data-theme', resolved()); chrome(); }
     function set(c) {

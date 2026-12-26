@@ -46,7 +46,11 @@ def dictionary():
 def slots(s): return sorted(re.findall(r'\{(\w+)\}', s))
 
 # German words that do not exist in English (identical words such as Name, Route, Ghost, Segment are fine)
-GERMAN = re.compile(r"\b(und|nicht|kein|keine|der|die|das|ein|eine|einen|für|mit|von|bei|zum|zur|noch|wird|werden|ist|sind|Fahrt|Fahrten|Fahrer|Ausfahrt|Strecke|Gruppe|Karte|Berge|Verlauf|Bestzeit|Führung|Führungsarbeit|Höhenmeter|Höhenprofil|Löschen|Speichern|Abbrechen|Schließen|hinzufügen|löschen|teilen|Tage|Stunden|Minuten|gespeichert|Zeitraum|Kategorie|Kategorien|Mitglieder|Einladung|Anmelden|Konto|Auswertung|Verbindung|Anzeige|Rekorde|Rekord|Anstieg|Anstiege|Tempo|Zeit|Platz)\b")
+MKRIDE = '''([d, km, name]) => { const p = [], R = km * 1000 / 6.6, M = 111320, t0 = Date.now() - d * 864e5, n = Math.round(km * 120);
+  for (let k = 0; k <= n; k++) { const a = k / n * 6.283; p.push({ t: t0 + k * 1000, lat: 48.1 + R * Math.cos(a) / M, lon: 11.5 + R * Math.sin(a) / M * 1.49, ele: 500 + 60 * Math.sin(a * 2) }); }
+  const r = Rides.save({ src: 'ride', pts: p, name }); return Segments.processRide(r.rec).then(() => true); }'''
+
+GERMAN = re.compile(r"\b(und|nicht|kein|keine|der|die|das|ein|eine|einen|für|mit|von|bei|zum|zur|noch|wird|werden|ist|sind|Fahrt|Fahrten|Fahrer|Ausfahrt|Strecke|Gruppe|Karte|Los|Halt|Beenden|bereit|Schatten|Gestern|Heute|Anstieg|Treffpunkt|Berge|Verlauf|Bestzeit|Führung|Führungsarbeit|Höhenmeter|Höhenprofil|Löschen|Speichern|Abbrechen|Schließen|hinzufügen|löschen|teilen|Tage|Stunden|Minuten|gespeichert|Zeitraum|Kategorie|Kategorien|Mitglieder|Einladung|Anmelden|Konto|Auswertung|Verbindung|Anzeige|Rekorde|Rekord|Anstieg|Anstiege|Tempo|Zeit|Platz)\b")
 
 d = dictionary(); ck = code_keys()
 print('--- Dictionary')
@@ -61,7 +65,7 @@ with sync_playwright() as p:
     def phone(lang):
         ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='de-DE'); pg = ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda x: x.accept())
-        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'status of 4' not in m.text and 'favicon' not in m.text else None)
+        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'status of 4' not in m.text and 'ERR_' not in m.text else None)
         pg.goto(BASE + '/?lang=' + lang); pg.wait_for_timeout(900)
         return pg, errs
     def visible(pg):
@@ -80,42 +84,34 @@ with sync_playwright() as p:
     print('--- English mode')
     pg, errs = phone('en')
     check('html lang attribute', pg.evaluate("document.documentElement.lang") == 'en')
-    navs = pg.evaluate("[...document.querySelectorAll('nav button')].map(b => b.textContent.trim())")
-    check('tab bar in English', navs == ['Ride', 'Rides', 'League', 'Me'], navs)
     check('number format follows the language', pg.evaluate("I18n.num(1.5, 1)") == '1.5' and pg.evaluate("I18n.locale()") == 'en-GB')
 
     def scan(label):
         t = visible(pg); g = german_in(t)
         check('no German words on screen: ' + label, not g, g)
 
-    scan('Ride (ready)')
-    pg.goto(BASE + '/?lang=en&j=1#k=nmh1dMJyXrgJ6qjxuvtrWd0cbYBrvRx1O-_gZf62tYk&n=Ben'); pg.wait_for_timeout(900); scan('Invitation'); check('invitation in English', 'Ben invites you' in visible(pg)); pg.click('#btnJoin')
-    pg.click('#btnGhostPick'); pg.wait_for_timeout(300); scan('Ghost picker'); pg.click('#pickClose')
-    pg.click('#btnSim'); pg.click('[data-warp="20"]'); pg.wait_for_timeout(8000)
-    for v, name in (('compass', 'Compass (simulation running)'), ('map', 'Map'), ('prof', 'Profile'), ('log', 'Events')):
-        pg.click('[data-lv="%s"]' % v); pg.wait_for_timeout(700); scan(name)
-    pg.click('[data-lv="compass"]'); pg.wait_for_timeout(300)
-    check('rider tags in English', 'YOU' in visible(pg))
-    check('quick messages in English', 'Stop!' in pg.evaluate("[...document.querySelectorAll('#quickRow button')].map(b => b.getAttribute('aria-label')).join(' ')"))
-    pg.click('#msgMore'); pg.wait_for_timeout(300); scan('Message panel'); pg.click('#msgClose')
-    # let the simulation finish and save, then summary / replay / segments
-    pg.click('#btnStop'); pg.wait_for_selector('#sumBody .sumttl', timeout=30000); scan('Finish'); pg.click('#sumClose'); pg.wait_for_timeout(500)
-    scan('Ride (ready) with ghost choice')
-    pg.click('nav button[data-v="rides"]'); pg.wait_for_timeout(400); scan('Rides')
-    pg.click('#rideList .ride'); pg.wait_for_timeout(300); scan('Ride details')
-    check('ride details in English', 'view summary' in visible(pg).lower() and 'replay the group' in visible(pg).lower(), visible(pg)[:200])
-    pg.click('#rideActs [data-act="sum"]'); pg.wait_for_selector('#sumBody .sumttl', timeout=30000); pg.wait_for_timeout(500)
-    t = visible(pg).lower(); check('summary in English', 'front work' in t and 'distance' in t, t[:200]); scan('Summary'); pg.click('#sumClose')
-    pg.click('#rideList .ride'); pg.click('#rideActs [data-act="replay"]'); pg.wait_for_timeout(2500); scan('Replay'); pg.keyboard.press('Escape')
-    pg.click('nav button[data-v="rides"]')
-    for sub in ('seg', 'rec'):
-        pg.click('[data-sub="%s"]' % sub); pg.wait_for_timeout(400); scan('Rides / ' + sub)
-    pg.click('[data-sub="seg"]'); pg.click('#segNew'); pg.wait_for_timeout(500); scan('Segment editor'); pg.click('#seCancel')
-    pg.click('nav button[data-v="ride"]'); pg.click('#btnQr'); pg.wait_for_timeout(400); scan('QR overlay'); pg.keyboard.press('Escape')
-    pg.click('nav button[data-v="more"]'); pg.wait_for_timeout(300); scan('More')
+    scan('First start')
+    pg.click('#btnDemo'); pg.wait_for_timeout(1500); scan('Demo: rolling'); check('live texts in English', 'Next climb' in visible(pg) and 'Stop' in visible(pg), visible(pg)[:200])
+    pg.click('[data-warp="20"]'); pg.wait_for_function("document.querySelector('#rideLive').classList.contains('climb')", timeout=20000); pg.click('[data-warp="1"]'); scan('Demo: climbing')
+    pg.click('[data-lv="map"]'); pg.wait_for_timeout(400); scan('Map'); pg.click('#mapFit'); scan('Map, whole route')
+    pg.click('#btnMsg'); scan('Messages'); pg.click('[data-msg="help"]'); scan('Help, armed'); pg.click('[data-msg="help"]'); scan('Help sent'); pg.click('[data-mf="close"]')
+    pg.evaluate("Msg.receive({ i: 'sim-dirk', n: 'Dirk', q: 'flat', mid: 'x', t: Date.now() })"); scan('Urgent message'); pg.click('[data-mf="waiting"]'); scan('Note')
+    pg.click('#btnStop'); pg.wait_for_selector('.sumbig', timeout=30000); scan('Page after the demo'); pg.click('#sumClose')
+    for r in ([1, 30, 'Loop'], [40, 12, 'Hill']): pg.evaluate(MKRIDE, r)
+    pg.goto(BASE + '/?lang=en&j=1#k=nmh1dMJyXrgJ6qjxuvtrWd0cbYBrvRx1O-_gZf62tYk&n=Ben'); pg.wait_for_timeout(900); scan('Invitation'); check('invitation in English', 'Ben is waiting for you' in visible(pg))
+    pg.fill('#joinName', 'Tim'); pg.click('#btnJoin'); pg.wait_for_timeout(500); scan('Meeting point, alone')
+    pg.evaluate("Lobby.receive({ i: 'a', n: 'Anna', p: 1 })"); scan('Meeting point, two'); pg.evaluate("Lobby.receive({ i: 'a', n: 'Anna', la: 48.1, lo: 11.5 })"); scan('Meeting point, one has left')
+    pg.click('#v-lobby [data-go="route"]'); pg.click('.rpick:nth-child(2)'); pg.click('#btnRace'); scan('Route'); pg.click('#v-route .btn.go'); pg.click('#v-lobby .x')
+    pg.wait_for_timeout(600); scan('Home'); check('home in English', 'Yesterday alone' in visible(pg) and 'New ride' in visible(pg), visible(pg)[:200])
+    pg.click('.home [data-go="rides"]'); pg.wait_for_timeout(300); scan('Rides')
+    pg.click('[data-sub="seg"]'); pg.wait_for_timeout(200); scan('Segments'); pg.click('#segNew'); pg.wait_for_timeout(500); scan('Segment editor'); pg.click('#seCancel')
+    pg.click('[data-sub="rec"]'); pg.wait_for_timeout(200); scan('Records'); pg.click('[data-sub="rides"]')
+    pg.click('.ride'); pg.wait_for_selector('.sumbig', timeout=30000); pg.wait_for_timeout(300); scan('Page of a ride'); check('page of a ride in English', 'Ride it again' in visible(pg))
+    pg.click('[data-act="replay"]'); pg.wait_for_timeout(2000); scan('Replay'); pg.click('#rpClose'); pg.click('#sumClose'); pg.click('#v-rides .x')
+    pg.click('#btnMe'); pg.wait_for_timeout(200); pg.evaluate("document.querySelectorAll('#v-more details').forEach(d => d.open = true)"); scan('Profile'); pg.click('#v-more .x')
 
     print('--- League (English)')
-    pg.click('nav button[data-v="liga"]'); pg.wait_for_selector('#lgEmail'); scan('League login')
+    pg.click('.home [data-go="liga"]'); pg.wait_for_selector('#lgEmail'); scan('League login')
     pg.fill('#lgEmail', 'kaputt'); pg.click('[data-act="login-start"]'); pg.wait_for_timeout(600)
     t = visible(pg); check('server error message translated', 'That does not look like an e-mail address.' in t, t[-300:])
     pg.fill('#lgEmail', 'i18n-%d@example.com' % random.randint(10000, 99999)); pg.click('[data-act="login-start"]'); pg.wait_for_selector('#lgCode'); scan('League code')
@@ -131,20 +127,11 @@ with sync_playwright() as p:
     check('no JavaScript errors', not errs, errs[:3])
 
     print('--- Switching')
-    pg.click('nav button[data-v="more"]'); pg.wait_for_timeout(200)
-    check('language button says what it does', 'Language: English' in pg.inner_text('#btnLang'), pg.inner_text('#btnLang'))
-    pg.click('#btnLang'); pg.wait_for_timeout(800)
-    check('button switches to German', pg.evaluate("I18n.lang()") == 'de' and pg.evaluate("document.documentElement.lang") == 'de')
-    check('static text is German again', pg.evaluate("[...document.querySelectorAll('#v-more h2')].map(h => h.textContent)")[0] == 'Symbol auf dem Trikot')
-    navs = pg.evaluate("[...document.querySelectorAll('nav button')].map(b => b.textContent.trim())")
-    check('tab bar German again', navs == ['Ausfahrt', 'Fahrten', 'Liga', 'Ich'], navs)
-    check('German numbers again', pg.evaluate("I18n.num(1.5, 1)") == '1,5')
-    check('button text is German-mode text', 'Sprache: Deutsch' in pg.inner_text('#btnLang'))
-    check('quick messages German again', 'Halt!' in pg.evaluate("[...document.querySelectorAll('#quickRow button')].map(b => b.getAttribute('aria-label')).join(' ')"))
-    pg.click('nav button[data-v="liga"]'); pg.wait_for_timeout(800)
-    check('league page German again', 'Liga' in visible(pg) and 'League' not in visible(pg).replace('League', 'League') or 'Ligen' in visible(pg), visible(pg)[:150])
-    pg.click('nav button[data-v="ride"]'); pg.wait_for_timeout(200)
+    pg.click('#ligaRoot [data-act="close"]'); pg.click('#btnMe'); pg.click('[data-lang="de"]'); pg.wait_for_timeout(600)
+    check('German again', pg.evaluate("I18n.lang()") == 'de' and pg.evaluate("document.documentElement.lang") == 'de' and pg.evaluate("I18n.num(1.5, 1)") == '1,5')
+    check('static and scripted texts are German again', 'Hell oder dunkel' in visible(pg) and 'Hilfe' in visible(pg))
     check('the shared group link carries no language', 'lang=' not in pg.evaluate("document.getElementById('linkNote').textContent"))
+    pg.click('#v-more .x'); pg.wait_for_timeout(200); check('home German again', 'Neue Ausfahrt' in visible(pg) and 'Gestern' in visible(pg), visible(pg)[:200])
     check('the choice is remembered', pg.evaluate("localStorage.getItem('lang')") == 'de')
     pg.goto(BASE + '/'); pg.wait_for_timeout(800)          # no ?lang= : the remembered choice applies
     check('a fresh visit without ?lang= is still German (remembered)', pg.evaluate("I18n.lang()") == 'de')

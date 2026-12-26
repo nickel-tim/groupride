@@ -23,7 +23,7 @@ var Sensors = (function () {
 
     var onPos = null, onErr = null;
     var watchId = null;
-    var wakeLock = null;
+    var wakeLock = null, wantAwake = false;
 
     var magHeading = null;       // degrees, from the magnetometer
     var gpsHeading = null;       // degrees, from the GNSS chip
@@ -33,6 +33,7 @@ var Sensors = (function () {
     /* ---------- GPS ---------- */
     function startGps(cb, errCb) {
         onPos = cb; onErr = errCb;
+        if (watchId !== null) return true;                 // already running (from the meeting point into the ride)
         if (!navigator.geolocation) {
             if (onErr) onErr(T('Dieser Browser hat keine Geolocation-API.'));
             return false;
@@ -123,6 +124,7 @@ var Sensors = (function () {
        Without it the phone locks after seconds, and in many browsers
        the GPS stream dies with it. */
     async function keepAwake(on) {
+        wantAwake = !!on;
         try {
             if (!('wakeLock' in navigator)) return false;
             if (on) {
@@ -138,7 +140,7 @@ var Sensors = (function () {
 
     // After coming back from the background the lock is gone
     document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible' && wakeLock === null) keepAwake(true);
+        if (document.visibilityState === 'visible' && wantAwake && wakeLock === null) keepAwake(true);
     });
 
     return {

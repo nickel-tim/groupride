@@ -28,7 +28,7 @@ var MapView = (function () {
 
     // Radius around you in "Me" mode, in metres
     var ZOOMS = [80, 150, 300, 600, 1500];
-    var PAD_X = 30, PAD_TOP = 34, PAD_BOT = 56;
+    var PAD_X = 30, PAD_TOP = 34, PAD_BOT = 56;    // room at the edges; the live map asks for more (d.padTop, d.padBot)
     var MIN_EXTENT = 60;          // m, in "All" mode it zooms in this far at most
     var K_MIN = 0.004, K_MAX = 30;   // px per metre: ~250 m/px (region) to ~3 cm/px (detail)
     var PX_STEP = 2.5;            // support points closer than this (in pixels) are dropped
@@ -61,6 +61,8 @@ var MapView = (function () {
         if (tsvg.__tiles) { tsvg.__tiles = null; }
         if (tsvg.firstChild) tsvg.innerHTML = '';
     }
+
+    function tileUrl() { try { return localStorage.getItem('tileurl') || TILE_URL; } catch (e) { return TILE_URL; } }
 
     /* c: { W, H, k (px per metre), toScreen(lat,lon), fromScreen(X,Y), tpl } */
     function drawTiles(tsvg, c) {
@@ -188,7 +190,7 @@ var MapView = (function () {
     }
 
     function gapText(g) {
-        return (g > 0 ? '+' : '−') + UI.fmtDist(Math.abs(g));
+        return Math.round(g) === 0 ? '0 m' : (g > 0 ? '+' : '−') + UI.fmtDist(Math.abs(g));
     }
 
     /* The planned route is available in lat/lon; the conversion into metres of the
@@ -204,6 +206,7 @@ var MapView = (function () {
     /* d = { route, riders (sorted, front first), meId, climbs,
              follow, zoom, trackUp, heading } */
     function render(svg, d) {
+        var PT = d.padTop || PAD_TOP, PB = d.padBot || PAD_BOT, PX = d.padX || PAD_X;
         var W = svg.clientWidth, H = svg.clientHeight;
         if (!W || !H) return null;
         svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
@@ -254,7 +257,7 @@ var MapView = (function () {
         if (d.follow && meP) {
             cu = meP.u; cv = meP.v;
             var R = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, d.zoom | 0))];
-            k = (Math.min(W - 2 * PAD_X, H - PAD_TOP - PAD_BOT) / 2) / R;
+            k = (Math.min(W - 2 * PX, H - PT - PB) / 2) / R;
             // The centre of the picture is the centre of the usable area
         } else {
             var u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -274,7 +277,7 @@ var MapView = (function () {
             }
             cu = (u0 + u1) / 2; cv = (v0 + v1) / 2;
             var bw = Math.max(u1 - u0, MIN_EXTENT), bh = Math.max(v1 - v0, MIN_EXTENT);
-            k = Math.min((W - 2 * PAD_X) / bw, (H - PAD_TOP - PAD_BOT) / bh);
+            k = Math.min((W - 2 * PX) / bw, (H - PT - PB) / bh);
         }
         /* From the user: shift in metres (in the rotated plane, i.e. as it
            lies on the screen) and a zoom factor on the automatic section.
@@ -283,14 +286,14 @@ var MapView = (function () {
         k = Math.max(K_MIN, Math.min(K_MAX, k * (d.zoomMul || 1)));
         cu += d.panU || 0; cv += d.panV || 0;
 
-        var oy = (PAD_TOP - PAD_BOT) / 2;      // picture centre slightly upwards: captions lie at the bottom
+        var oy = (PT - PB) / 2;      // picture centre slightly upwards: captions lie at the bottom
         function sx(u) { return W / 2 + (u - cu) * k; }
         function sy(v) { return H / 2 + oy - (v - cv) * k; }
 
         // --- Map background (optional) ---
         if (d.tiles && d.tileSvg) {
             drawTiles(d.tileSvg, {
-                W: W, H: H, k: k, tpl: d.tileUrl || TILE_URL,
+                W: W, H: H, k: k, tpl: d.tileUrl || tileUrl(),
                 toScreen: function (lat, lon) {
                     var xy = frame.toXY(lat, lon), t = tr(xy.x, xy.y);
                     return { x: sx(t.u), y: sy(t.v) };
@@ -333,12 +336,6 @@ var MapView = (function () {
             parts.push('<path class="mcase" d="' + dRoute + '"/>');
             parts.push('<path class="mroute" d="' + dRoute + '"/>');
 
-            // Climbs
-            (d.climbs || []).forEach(function (c) {
-                var sub = sp.filter(function (q) { return q.s >= c.sStart && q.s <= c.sEnd; });
-                if (sub.length > 1) parts.push('<path class="mclimb" d="' + pathOf(sub, W, H) + '"/>');
-            });
-
             /* The axis only grows by one support point every 20 m (and the
                position is additionally smoothed): the leader therefore
                is usually a bit ahead of its end. Connect with a dashed
@@ -366,7 +363,6 @@ var MapView = (function () {
         var edgeParts = [], labels = [], boxes = [];
         order.forEach(function (p) {
             var r = p.r, x = sx(p.u), y = sy(p.v);
-            var color = r.color || '#93a7af';
             var stale = !r.ghost && (Date.now() - r.lastSeen) > 15000;
             var isMe = (r === me);
             var gap = (me && me.s !== null && r.s !== null && !isMe) ? (r.s - me.s) : null;
@@ -376,19 +372,14 @@ var MapView = (function () {
             if (inView) {
                 var g = '<g transform="translate(' + f(x) + ' ' + f(y) + ')" opacity="' + op + '">';
                 if (p.hd !== null && p.hd !== undefined && r.speed > 1) {
-                    g += '<polygon class="mhead" fill="' + color + '" points="0,-17 -6,-9 6,-9" ' +
+                    g += '<polygon class="mhead' + (isMe ? ' me' : '') + '" points="0,-' + (isMe ? 25 : 19) + ' -6,-' + (isMe ? 15 : 9) + ' 6,-' + (isMe ? 15 : 9) + '" ' +
                          'transform="rotate(' + f(p.hd - hDeg) + ')"/>';
                 }
-                /* With a symbol: the symbol sits in the (somewhat larger) dot, the rank moves in front of the
-                   name ("2 Anna") -- you should not lose the ranking. */
-                var emo = r.ghost ? '' : UI.emojiOf(r.emoji), rr = emo ? 12 : 9;
-                g += '<circle class="mdot' + (isMe ? ' me' : '') + (r.dropped ? ' drop' : '') + (r.ghost ? ' ghost' : '') +
-                     '" r="' + rr + '" fill="' + color + '"/>' +
-                     (emo ? Emo.svg(emo, 0, 0, 18)
-                          : '<text class="mrank" y="3.4" text-anchor="middle">' + (r.ghost ? 'G' : rankOf[r.id]) + '</text>') + '</g>';
+                var rr = isMe ? 15 : 10;
+                g += '<circle class="mdot' + (isMe ? ' me' : '') + (r.ghost ? ' ghost' : '') + '" r="' + rr + '"/></g>';
                 parts.push(g);
                 boxes.push({ x: x - rr - 2, y: y - rr - 2, w: 2 * rr + 4, h: 2 * rr + 4 });     // the dot itself is an obstacle
-                labels.push({ x: x, y: y, r: r, color: color, op: op, gap: gap, isMe: isMe, emo: !!emo, rr: rr });
+                labels.push({ x: x, y: y, r: r, op: op, gap: gap, isMe: isMe, rr: rr });
             } else if (me && !isMe) {
                 // outside the picture: arrow at the edge in the direction of the rider
                 var dx = x - W / 2, dy = y - (H / 2 + oy);
@@ -402,10 +393,9 @@ var MapView = (function () {
                 var lx = ex - ux * 22, ly = ey - uy * 22;
                 edgeParts.push(
                     '<g opacity="' + op + '">' +
-                    '<polygon points="0,-9 -7,6 7,6" fill="' + color + '" ' +
+                    '<polygon class="mhead" points="0,-9 -7,6 7,6" ' +
                     'transform="translate(' + f(ex) + ' ' + f(ey) + ') rotate(' + f(ang) + ')"/>' +
-                    '<text class="mname" x="' + f(lx) + '" y="' + f(ly) + '" text-anchor="middle" fill="' +
-                    color + '">' + UI.escapeHtml((r.name || r.id).slice(0, 9)) +
+                    '<text class="mname" x="' + f(lx) + '" y="' + f(ly) + '" text-anchor="middle">' + UI.escapeHtml((r.name || r.id).slice(0, 9)) +
                     (gap !== null ? ' ' + gapText(gap) : '') + '</text></g>');
             }
         });
@@ -413,9 +403,8 @@ var MapView = (function () {
         /* Labels: if several ride close together (that is the
            normal case, 2 to 3 m apart), the names would lie
            on top of each other. Each name therefore tries in turn
-           bottom, top, right, left -- you first, then by rank. If
-           no free space is found, only the rank number in the dot remains; it
-           corresponds to the order in the list on the speedometer. */
+           right, left, bottom, top -- you first, then by rank. If
+           no free space is found, only the dot remains. */
         function hit(b) {
             if (b.x < 2 || b.y < 2 || b.x + b.w > W - 2 || b.y + b.h > H - 2) return true;
             for (var i = 0; i < boxes.length; i++) {
@@ -428,25 +417,19 @@ var MapView = (function () {
             return (b.isMe ? 1 : 0) - (a.isMe ? 1 : 0) || rankOf[a.r.id] - rankOf[b.r.id];
         });
         labels.forEach(function (l) {
-            var name = UI.escapeHtml((l.r.name || l.r.id).slice(0, 9));
-            if (l.emo) name = rankOf[l.r.id] + ' ' + name;
-            var gtxt = l.gap !== null ? gapText(l.gap) : null;
-            var w = Math.max(name.length * 6.2, gtxt ? gtxt.length * 5.6 : 0) + 6;
-            var h = gtxt ? 23 : 12;
+            var name = l.isMe ? T('Du') : (l.r.name || l.r.id).slice(0, 12) + (l.gap !== null ? ' ' + gapText(l.gap) : '');
+            var w = name.length * 9 + 4, h = 20;
             var cands = [
-                { x: l.x - w / 2, y: l.y + l.rr + 4,     a: 'middle', tx: l.x },
-                { x: l.x - w / 2, y: l.y - l.rr - 4 - h, a: 'middle', tx: l.x },
-                { x: l.x + l.rr + 3,    y: l.y - h / 2,  a: 'start',  tx: l.x + l.rr + 4 },
-                { x: l.x - l.rr - 3 - w, y: l.y - h / 2, a: 'end',    tx: l.x - l.rr - 4 }
+                { x: l.x + l.rr + 8,     y: l.y - h / 2,        a: 'start',  tx: l.x + l.rr + 8 },
+                { x: l.x - l.rr - 8 - w, y: l.y - h / 2,        a: 'end',    tx: l.x - l.rr - 8 },
+                { x: l.x - w / 2,        y: l.y + l.rr + 6,     a: 'middle', tx: l.x },
+                { x: l.x - w / 2,        y: l.y - l.rr - 6 - h, a: 'middle', tx: l.x }
             ];
             for (var i = 0; i < cands.length; i++) {
                 var c = cands[i], box = { x: c.x, y: c.y, w: w, h: h };
                 if (hit(box)) continue;
                 boxes.push(box);
-                parts.push('<g opacity="' + l.op + '"><text class="mname" x="' + f(c.tx) + '" y="' + f(c.y + 9) +
-                           '" text-anchor="' + c.a + '" fill="' + l.color + '">' + name + '</text>' +
-                           (gtxt ? '<text class="mgap" x="' + f(c.tx) + '" y="' + f(c.y + 20) +
-                                   '" text-anchor="' + c.a + '">' + gtxt + '</text>' : '') + '</g>');
+                parts.push('<text class="mname' + (l.isMe ? ' me' : '') + '" opacity="' + l.op + '" x="' + f(c.tx) + '" y="' + f(c.y + 16) + '" text-anchor="' + c.a + '">' + UI.escapeHtml(name) + '</text>');
                 return;
             }
         });
@@ -455,13 +438,13 @@ var MapView = (function () {
         // --- Scale ---
         var L = niceScale(k), px = L * k;
         var bx = 16, by = H - 16;
-        parts.push('<g class="mscale"><path d="M' + bx + ' ' + (by - 5) + 'V' + by + 'H' + f(bx + px) +
+        if (!d.plain) parts.push('<g class="mscale"><path d="M' + bx + ' ' + (by - 5) + 'V' + by + 'H' + f(bx + px) +
                    'V' + (by - 5) + '"/><text x="' + bx + '" y="' + (by - 9) + '">' +
                    (L >= 1000 ? (L / 1000) + ' km' : L + ' m') + '</text></g>');
 
         // --- North arrow ---
         var na = -hDeg * Math.PI / 180;
-        parts.push('<g class="mnorth" transform="translate(' + (W - 28) + ' 32)">' +
+        if (!d.plain) parts.push('<g class="mnorth" transform="translate(' + (W - 28) + ' 32)">' +
                    '<circle r="17"/>' +
                    '<polygon points="0,-13 -5,3 5,3" transform="rotate(' + f(-hDeg) + ')"/>' +
                    '<text x="' + f(Math.sin(na) * 25) + '" y="' + f(-Math.cos(na) * 25 + 3.5) +
@@ -472,5 +455,5 @@ var MapView = (function () {
         return { riders: placed.length, length: route.length(), k: k, cx: W / 2, cy: H / 2 + oy };
     }
 
-    return { render: render, ZOOMS: ZOOMS, TILE_URL: TILE_URL };
+    return { render: render, ZOOMS: ZOOMS, TILE_URL: TILE_URL, tileUrl: tileUrl, drawTiles: drawTiles, clearTiles: clearTiles };
 })();

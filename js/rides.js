@@ -70,18 +70,27 @@ var Rides = (function () {
     }
     function get(id) { return read(PFX + id); }
 
-    /* o: { name, src, pts } -> { ok, id } | { ok:false, err } */
-    function save(o) {
-        if (!o.pts || o.pts.length < 2) return { ok: false, err: T('Zu kurz zum Speichern.') };
-        var id = newId();
+    /* A ride is called after its time of day; the date is shown next to it anyway */
+    function autoName(t) {
+        var h = new Date(t).getHours();
+        return h < 5 ? T('Nachtrunde') : h < 11 ? T('Morgenrunde') : h < 14 ? T('Mittagsrunde') : h < 18 ? T('Nachmittagsrunde') : h < 22 ? T('Abendrunde') : T('Nachtrunde');
+    }
+
+    /* The record of a ride, without storing it (the demo ride is only looked at) */
+    function make(o) {
         var rec = {
-            id: id, src: o.src || 'ride',
-            name: o.name || ((o.src === 'sim' ? T('Simulation') : T('Ausfahrt')) + ' ' + fmtDate(o.pts[0].t)),
+            id: newId(), src: o.src || 'ride', name: o.name || autoName(o.pts[0].t),
             start: o.pts[0].t, dur: o.pts[o.pts.length - 1].t - o.pts[0].t,
-            dist: Math.round(ridden(o)), n: o.pts.length,
-            p: pack(o.pts)
+            dist: Math.round(ridden(o)), n: o.pts.length, p: pack(o.pts)
         };
         if (o.x) rec.x = o.x;               // extra data of the recording, e.g. { coffee: 2 } for the league
+        return rec;
+    }
+
+    /* o: { name, src, pts, group, x } -> { ok, id } | { ok:false, err } */
+    function save(o) {
+        if (!o.pts || o.pts.length < 2) return { ok: false, err: T('Zu kurz zum Speichern.') };
+        var rec = make(o), id = rec.id;
         if (!write(PFX + id, rec)) return { ok: false, err: T('Speicher voll – alte Ausfahrten löschen oder als GPX sichern.') };
         var hasGroup = false;
         if (o.group) {
@@ -219,7 +228,7 @@ var Rides = (function () {
 
     return {
         MIN_POINTS: MIN_POINTS,
-        list: list, get: get, getGroup: getGroup, save: save, remove: remove, usage: usage,
+        list: list, get: get, getGroup: getGroup, save: save, make: make, remove: remove, usage: usage,
         saveDraft: saveDraft, draft: draft, clearDraft: clearDraft, unpack: unpack,
         gpx: gpx, parseGpx: parseGpx, withPace: withPace, fromPlan: fromPlan, parsePlan: parsePlan,
         fmtDate: fmtDate, distanceOf: distanceOf

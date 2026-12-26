@@ -1,5 +1,5 @@
 /* ============================================================
- * simmode.js -- simulation for trying things out, without a phone on the bike
+ * simmode.js -- the demo ride: trying things out without a bike
  * ============================================================
  * Four virtual fellow riders on a test lap (bends, two
  * hairpins, three climbs), you are the fifth. Everything runs
@@ -92,17 +92,15 @@ var SimMode = (function () {
         return Math.max(1.5, v);
     }
 
-    /* opts: { meId, meName, meColor, colors: [4 colours for the others] } */
+    /* opts: { meId, meName } */
     function create(opts) {
         if (!center) buildCenter();
-        var colors = opts.colors;
         var riders = [
-            { key: 'me',   id: opts.meId, name: opts.meName, color: opts.meColor, emoji: opts.meEmoji === undefined ? null : opts.meEmoji,
-              flat: 9.4,  climb: 1.02, s: 25, me: true },
-            { key: 'anna', id: 'sim-anna',  name: 'Anna',  color: colors[0], emoji: 1,  flat: 9.2,  climb: 1.35, s: 40 },
-            { key: 'ben',  id: 'sim-ben',   name: 'Ben',   color: colors[1], emoji: 2,  flat: 10.4, climb: 0.78, s: 20 },
-            { key: 'carla',id: 'sim-carla', name: 'Carla', color: colors[2], emoji: 12, flat: 9.4,  climb: 1.02, s: 30 },
-            { key: 'dirk', id: 'sim-dirk',  name: 'Dirk',  color: colors[3], emoji: 14, flat: 8.2,  climb: 0.70, s: 10 }
+            { key: 'me',   id: opts.meId, name: opts.meName, flat: 9.4,  climb: 1.02, s: 25, me: true },
+            { key: 'anna', id: 'sim-anna',  name: 'Anna',   flat: 9.2,  climb: 1.35, s: 40 },
+            { key: 'ben',  id: 'sim-ben',   name: 'Ben',    flat: 10.4, climb: 0.78, s: 20 },
+            { key: 'carla',id: 'sim-carla', name: 'Carla', flat: 9.4,  climb: 1.02, s: 30 },
+            { key: 'dirk', id: 'sim-dirk',  name: 'Dirk',  flat: 8.2,  climb: 0.70, s: 10 }
         ];
         var sim = {
             t: 0,                 // simulated seconds
@@ -116,17 +114,16 @@ var SimMode = (function () {
         sim.now = function () { return sim.t0 + sim.t * 1000; };
 
         /* A few short messages from the fellow riders so that you can try out the display. */
-        var script = [ { at: 40,  who: 'sim-ben',   n: 'Ben',   j: 2,  q: 'ok' },
-                       { at: 110, who: 'sim-dirk',  n: 'Dirk',  j: 14, q: 'wait' },
-                       { at: 190, who: 'sim-anna',  n: 'Anna',  j: 1,  q: 'coffee' },
-                       { at: 270, who: 'sim-carla', n: 'Carla', j: 12, q: 'danger' } ];
+        var script = [ { at: 60,  who: 'sim-ben',   n: 'Ben',   q: 'coffee' },
+                       { at: 230, who: 'sim-carla', n: 'Carla', q: 'danger' },
+                       { at: 330, who: 'sim-dirk',  n: 'Dirk',  q: 'slow' } ];
         var sentIdx = 0;
         /* Messages that have become due since the last call (time lapse jumps over several). */
         sim.dueMessages = function () {
             var out = [];
             while (sentIdx < script.length && script[sentIdx].at <= sim.t) {
                 var m = script[sentIdx++];
-                out.push({ i: m.who, n: m.n, q: m.q, j: m.j, mid: 'sim' + m.at + '-' + sim.t0, t: Date.now() });
+                out.push({ i: m.who, n: m.n, q: m.q, mid: 'sim' + m.at + '-' + sim.t0, t: Date.now() });
             }
             return out;
         };
@@ -149,7 +146,7 @@ var SimMode = (function () {
                 var h = hd * Geo.D2R;
                 var along = gauss(4), cross = gauss(4);      // GPS noise
                 out.push({
-                    id: r.id, name: r.name, color: r.color, emoji: r.emoji, me: !!r.me,
+                    id: r.id, name: r.name, me: !!r.me,
                     lat: c.lat + (along * Math.cos(h) - cross * Math.sin(h)) / Geo.metersPerDegLat(c.lat),
                     lon: c.lon + (along * Math.sin(h) + cross * Math.cos(h)) / Geo.metersPerDegLon(c.lat),
                     ele: c.ele + gauss(6),
@@ -166,5 +163,11 @@ var SimMode = (function () {
         return sim;
     }
 
-    return { create: create, LENGTH: END };
+    /* The lap as a route: the demo rides with a known course, so it can show the metres to the top */
+    function track() {
+        if (!center) buildCenter();
+        return center.filter(function (c, i) { return i % 4 === 0; }).map(function (c, i) { return { t: i * 1000, lat: c.lat, lon: c.lon, ele: c.ele }; });
+    }
+
+    return { create: create, track: track, LENGTH: END };
 })();
