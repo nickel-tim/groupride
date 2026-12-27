@@ -16,21 +16,20 @@
 (function () {
     'use strict';
 
-    var SEND_MS   = 2000;     // Send interval: nobody needs it more often, and the
-                              // public broker should not suffer
+    var SEND_MS   = 2000;     // Send interval: nobody needs it more often, and 20
+                              // reports count as one of the free requests a day (api/live.js)
     var RENDER_MS = 200;
 
     var route = new Route();
     var an    = new Analytics(route);
 
     var me = { id: null, name: null };
-    var secret = null, key = null, topic = null;
+    var secret = null, key = null, roomNo = null;
     var running = false;
     var lastSend = 0;
     var myFix = null;         // last own position
     var myTrack = [];         // own track of this ride
     var coffeeStamps = [];    // times of own coffee messages in this ride (league category)
-    var relayUrl = null;
     var liveMap = null;       // map (MapCtl), built on load
     var lastMap = null;       // last state for the drawing loop
 
@@ -77,17 +76,13 @@
             history.replaceState(null, '', location.pathname + location.search +
                                  '#' + frag.toString());
         }
-        var q = new URLSearchParams(location.search);
-        relayUrl = q.get('relay') || store('relay') || null;
-        if (relayUrl) $('inRelay').value = relayUrl;
-
         if (frag.has('n')) {                     // the inviter's name has done its job; it must not end up in your own link
             frag.delete('n');
             history.replaceState(null, '', location.pathname + location.search + '#' + frag.toString());
         }
 
         var room = await Crypt.roomId(secret);
-        topic = 'groupride/v1/' + room;
+        roomNo = room;
         key   = await Crypt.aesKey(secret);
         renderLinkNote();
         renderNetNote();
@@ -139,12 +134,9 @@
         LigaUI.profileChanged();
     }
 
-    /* The relay MUST be in the shared link: whoever ends up on the public
-       broker while others use their own relay sees
-       nobody -- the two ways are separate worlds. */
     function shareLink() {
         var q = new URLSearchParams(location.search);
-        if (relayUrl) q.set('relay', relayUrl); else q.delete('relay');
+        q.delete('relay');                 // from old links, no longer needed
         q.delete('sim');
         q.delete('lang');                  // the language is each person's own choice, not part of the link
         var qs = q.toString();
@@ -160,10 +152,7 @@
     }
 
     function renderNetNote() {
-        var m = Net.mode();
-        $('netNote').innerHTML = m === 'relay'
-            ? T('Eigener Relay:') + ' <code>' + UI.escapeHtml(relayUrl) + '</code>'
-            : T('Öffentlicher MQTT-Broker. Kein Konto nötig, aber auch keine Verfügbarkeitsgarantie. Fällt einer aus, wird automatisch der nächste probiert.');
+        $('netNote').innerHTML = T('<b>Übertragung:</b> Die verschlüsselten Positionen laufen über den eigenen Server der App bei Cloudflare in der EU. Er reicht sie sofort weiter, speichert nichts und kann sie nicht lesen.');
         $('privacyNote').innerHTML = T('<b>Wer sieht dich?</b> Nur deine Gruppe, und nur vom Treffpunkt bis zum Ende der Fahrt. Positionen verlassen das Handy nur verschlüsselt (AES-GCM). Der Schlüssel steht hinter dem <code>#</code> des Gruppenlinks und geht nie an einen Server. Wer den Link hat, ist allerdings auch dabei.<br><br><b>Straßenkarte:</b> Nur wenn du sie einschaltest, lädt dein Handy Kartenbilder von openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.');
     }
 
@@ -179,16 +168,10 @@
         if (netOn || !key) return;
         netOn = true;
         Net.start({
-            topic: topic,
-            relayUrl: relayUrl,
+            group: roomNo,
+            server: location.origin,
             onMessage: onWire,
-            onState: function (s, detail) {
-                if (s === 'online')      { netStatus('online', 'verbunden'); }
-                else if (s === 'loading')  netStatus('wait', 'lade Netzwerkteil …');
-                else if (s === 'connecting')netStatus('wait', 'verbinde …');
-                else if (s === 'retry')    netStatus('wait', 'nächster Broker …');
-                else if (s === 'error')  { lastNet = null; UI.renderNet('err', detail || T('Fehler')); }
-            }
+            onState: function (s) { if (s === 'online') netStatus('online', 'verbunden'); else netStatus('wait', 'verbinde …'); }
         });
     }
 
@@ -227,6 +210,7 @@
 
     function sendMine() {
         if (!running || !myFix || !key) return;
+        Net.poke();                        // timers sleep in a pocket, positions do not: look after the line here too
         var c = myFix.coords;
         var h = Sensors.heading();
         var pkt = {
@@ -323,7 +307,7 @@
     /* ---------------- Invite ---------------- */
     function qrInto(id) {
         try { $(id).innerHTML = QR.svg(shareLink()); }
-        catch (e) { $(id).innerHTML = '<div class="empty">' + T('Der Link ist zu lang für einen QR-Code.') + '</div>'; }      // relay address with a huge path
+        catch (e) { $(id).innerHTML = '<div class="empty">' + T('Der Link ist zu lang für einen QR-Code.') + '</div>'; }
     }
     async function shareInvite(btn) {
         var url = shareLink();
@@ -889,12 +873,6 @@
             if (!confirm(T('Alle gespeicherten Simulationen löschen? Deine Fahrten bleiben.'))) return;
             oldSims().forEach(function (r) { Rides.remove(r.id); Segments.forgetRide(r.id, 'sim'); });
             syncOldSims();
-        });
-        $('btnRelay').addEventListener('click', function () {
-            var v = ($('inRelay').value || '').trim();
-            if (v && !/^wss:\/\//.test(v)) { alert(T('Der Relay muss mit wss:// beginnen (verschlüsseltes WebSocket).')); return; }
-            if (v) store('relay', v); else { try { localStorage.removeItem('relay'); } catch (e) {} }
-            location.reload();
         });
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('qrOverlay').hidden = true; $('msgPanel').hidden = true; } });
         window.addEventListener('resize', redraw);

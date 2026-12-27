@@ -4,7 +4,7 @@
   "compatibility_date": "2026-01-01",
   "main": "api/index.js",
 
-  // The repo root is the asset directory; .assetsignore keeps the relay, tests, server code and docs out.
+  // The repo root is the asset directory; .assetsignore keeps tests, server code and docs out.
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
@@ -21,12 +21,17 @@
     }
   ],
 
+  // Passes the encrypted positions of a group on and stores nothing (api/live.js). Cloudflare creates it with the deploy.
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "Live" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Live"] }],
+
   // Sender of the login e-mails; the domain must be verified at Resend.
   // Secrets (AUTH_SECRET, RESEND_API_KEY) are NOT stored here, but via: npx wrangler secret put <NAME>
   "vars": { "MAIL_FROM": "Groupride <login@nickeltim.de>" },
 
   // Branches other than main are built with "npx wrangler preview" and get their own address.
   // They deliberately have no database and no mail sender: the league does not work there, so a test
-  // cannot touch the real league data.
-  "previews": {}
+  // cannot touch the real league data. The group does work: every branch gets a relay of its own, so phones on a
+  // preview only see phones on the same preview.
+  "previews": { "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "Live" }] } }
 }

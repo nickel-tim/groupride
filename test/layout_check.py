@@ -5,7 +5,7 @@ Needs Playwright + Chrome; serves the repository itself (no server, no league AP
   python3 test/layout_check.py
 
 The network channel is replaced by a direct wire between the pages (WIRE), so messages are really
-encrypted, sent and received, just without a broker. Images end up in test/debug/layout-*.png.
+encrypted, sent and received, just without the relay. Images end up in test/debug/layout-*.png.
 """
 import os, sys, http.server, threading, functools, pathlib, math
 from playwright.sync_api import sync_playwright

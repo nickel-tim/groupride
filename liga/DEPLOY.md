@@ -1,7 +1,7 @@
 # Liga auf Cloudflare bringen
 
 Die Liga ist ein zusätzlicher Teil im selben Worker wie die App (`/api/*`). Die Live-Gruppe
-(MQTT/Relay) ist davon unabhängig und läuft weiter wie bisher. **Ohne diese Schritte bleibt die
+(`api/live.js`) ist davon unabhängig und läuft weiter wie bisher. **Ohne diese Schritte bleibt die
 Liga in der App auf „nicht verfügbar", alles andere funktioniert.**
 
 Einmalig, vom Projektordner aus. Node 20+ wird gebraucht (nodejs.org), `npx` holt wrangler selbst.

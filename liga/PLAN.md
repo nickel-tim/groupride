@@ -1,7 +1,7 @@
 # Liga – Plan
 
 Wettbewerbe im Freundeskreis: Monats-, Wochen- oder frei wählbare Ligen mit Ranglisten,
-Ruhmeshalle, Team-Zielen und Liga-Stand im Tacho. Die Live-Gruppe (MQTT/Relay) bleibt
+Ruhmeshalle, Team-Zielen und Liga-Stand im Tacho. Die Live-Gruppe (`api/live.js`) bleibt
 unverändert. **Ohne Anmeldung ändert sich nichts.**
 
 **Stand: gebaut und getestet, aber nicht deployt.** `wrangler.jsonc` im Projektstamm ist unverändert,
@@ -27,7 +27,7 @@ Entschieden (Gespräch):
 
 ```
 Handy (statische App, unverändert)
-  ├─ Live-Gruppe: MQTT / Relay-Worker      ← bleibt wie heute
+  ├─ Live-Gruppe: api/live.js (Durable Object)
   └─ Liga (optional): HTTPS /api/…         ← neu, gleiche Domain
                           │
                  Worker "groupride"  (bisher nur statische Dateien)
@@ -38,7 +38,6 @@ Handy (statische App, unverändert)
 - **Ein Worker, gleiche Domain.** `wrangler.jsonc` bekommt `main` und ein D1-Binding. Die
   statischen Dateien werden weiter direkt von Cloudflare ausgeliefert, der Worker-Code läuft
   nur für `/api/*` (`assets.run_worker_first: ["/api/*"]`). Kein CORS, kein zweites Deployment.
-- Der **Relay-Worker** in `worker/` bleibt getrennt und unberührt.
 - Die App braucht **kein** Konto zum Fahren, Aufzeichnen, Ghost, Segmente usw. Die Liga ist
   ein zusätzlicher Reiter „Liga", der erst nach dem Beitritt etwas tut.
 - **Der Browser rechnet, der Server speichert und sortiert.** Grund: Free Plan erlaubt nur

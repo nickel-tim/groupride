@@ -29,10 +29,9 @@ Die Zurück-Taste des Handys schließt die offene Seite. Während einer Fahrt fr
 
 ## Aufspielen
 
-Lade **eine** dieser Varianten auf deinen Webspace:
+Die App besteht aus der Seite und einem kleinen Server für die Gruppe (`api/live.js`). Beides veröffentlicht Cloudflare aus diesem Repo, sobald sich `main` ändert. Auf einem gewöhnlichen Webspace läuft die Seite zwar, die Gruppe sieht sich dort aber nicht.
 
-- **`ausfahrt.html`** — alles in einer Datei. Hochladen, fertig.
-- **Der Ordner** (`index.html`, `css/`, `js/`, `fonts/`) — wenn du am Code weiterbasteln willst. `python3 build.py` baut daraus wieder die Einzeldatei.
+`ausfahrt.html` ist dieselbe App in einer Datei, gebaut mit `python3 build.py`.
 
 **HTTPS ist Pflicht.** Ohne verschlüsselte Verbindung geben Browser weder GPS noch Kompass frei, und die Verschlüsselung (`crypto.subtle`) fehlt ebenfalls. Kein Sonderfall der App — das ist Browser-Politik.
 
@@ -130,9 +129,9 @@ Nachvollziehbar mit `node test/sim.js`. `python3 test/layout_check.py` tippt sic
 
 ## Vertraulichkeit
 
-Im Standardbetrieb läuft der Austausch über einen **öffentlichen** MQTT-Broker. Deshalb verlässt keine Position das Handy im Klartext: Alles ist AES-GCM-verschlüsselt.
+Der Austausch läuft über den eigenen Server der App bei Cloudflare (`api/live.js`). Trotzdem verlässt keine Position das Handy im Klartext: Alles ist AES-GCM-verschlüsselt.
 
-Der Schlüssel steht im **URL-Fragment**, hinter dem `#`. Fragmente werden von Browsern grundsätzlich **nicht an Server gesendet** — weder an den Broker, noch an deinen Webspace, noch in irgendein Log dazwischen. Der Broker sieht ausschließlich Zufallsbytes.
+Der Schlüssel steht im **URL-Fragment**, hinter dem `#`. Fragmente werden von Browsern grundsätzlich **nicht an Server gesendet** — weder an den Vermittler, noch an deinen Webspace, noch in irgendein Log dazwischen. Der Vermittler sieht ausschließlich Zufallsbytes.
 
 Raum-ID und Schlüssel werden per HKDF getrennt aus demselben Geheimnis abgeleitet, damit die öffentlich sichtbare Raum-ID nichts über den Schlüssel verrät.
 
@@ -140,18 +139,15 @@ Raum-ID und Schlüssel werden per HKDF getrennt aus demselben Geheimnis abgeleit
 
 ---
 
-## Optional: eigener Relay
+## Die Verbindung der Gruppe
 
-Der öffentliche Broker kostet nichts und braucht kein Konto, garantiert aber auch nichts. Fällt einer aus, rotiert die App automatisch zum nächsten (EMQX → HiveMQ → Mosquitto). Wenn du es verlässlicher willst:
+Alle Handys einer Gruppe hängen per WebSocket an `/api/live` (`api/live.js`, Durable Object `LIVE`, EU). Das Objekt reicht verschlüsselte Pakete sofort weiter und speichert nichts. Es entsteht beim Veröffentlichen von selbst, einzurichten ist nichts.
 
-```bash
-cd worker
-npm install -g wrangler
-wrangler login
-wrangler deploy
-```
+Im kostenlosen Tarif von Cloudflare sind 100.000 Anfragen am Tag frei, 20 Positionen zählen als eine. Das reicht für rund 250 Leute, die am selben Tag vier Stunden fahren. Der Topf gilt für das ganze Cloudflare-Konto, also zusammen mit Slopeday.
 
-Danach die `wss://…`-Adresse in der App unter **Ich → Verbindung → Erweitert** eintragen. Der Worker ist absichtlich dumm — er verteilt Bytes und speichert nichts. Lesen kann er ohnehin nichts: Die Nutzlast ist schon auf dem Handy verschlüsselt. Selbst als Betreiber siehst du in den Logs nur Zufallsbytes.
+Jeder Branch hat in seiner Vorschau einen eigenen Vermittler: Wer die Vorschau öffnet, sieht nur Leute auf derselben Vorschau.
+
+Tests: `node test/net_check.js` (Funklöcher), `python3 test/live_check.py` (echter Vermittler, zwei Handys).
 
 ---
 
@@ -181,7 +177,7 @@ Die Module sind bewusst getrennt und ohne Browser testbar:
 | `js/route.js` | die Streckenachse — das Herzstück |
 | `js/analytics.js` | Reihenfolge, Überholen, Antritte, Berge, Abriss |
 | `js/crypto.js` | HKDF-Ableitung, AES-GCM |
-| `js/net.js` | MQTT bzw. eigener Relay |
+| `js/net.js` | die Leitung zur Gruppe |
 | `js/sensors.js` | GPS, Kursquelle, Wake Lock |
 | `js/ui.js` / `js/app.js` | Darstellung und Verdrahtung |
 
@@ -207,7 +203,7 @@ Das ist reine Darstellung. Rang, Lücken und Überholvorgänge rechnen weiter mi
 
 **Beschriftungen weichen aus.** Fahren mehrere dicht beisammen, probiert jeder Name nacheinander unten, oben, rechts, links – du zuerst, dann nach Rang. Findet sich kein Platz, bleibt die Rangzahl im Punkt.
 
-**QR-Code:** Er kodiert denselben Link wie „Link teilen“ (inklusive Relay und Gruppenschlüssel), immer schwarz auf weiß mit Ruhezone, Fehlerkorrektur M. Erzeugt wird er lokal (Bibliothek *qrcode-generator*, MIT, in `js/qrcode.js`); es wird nichts nachgeladen. Da der Code den Schlüssel enthält, gilt dasselbe wie für den Link: nur zeigen, wenn jemand wirklich mitfahren soll.
+**QR-Code:** Er kodiert denselben Link wie „Link teilen“ (inklusive Gruppenschlüssel), immer schwarz auf weiß mit Ruhezone, Fehlerkorrektur M. Erzeugt wird er lokal (Bibliothek *qrcode-generator*, MIT, in `js/qrcode.js`); es wird nichts nachgeladen. Da der Code den Schlüssel enthält, gilt dasselbe wie für den Link: nur zeigen, wenn jemand wirklich mitfahren soll.
 
 Die Prüfbilder dazu liegen in `test/debug/` (`tiles-*.png` zeigen die Straßenkarte, `gest-*.png` die Gesten, `smooth-*.png` die Glättung).
 

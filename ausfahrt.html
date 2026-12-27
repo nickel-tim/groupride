@@ -689,10 +689,6 @@ var Theme = (function () {
         <details class="fold"><summary>Gruppenlink und neue Gruppe</summary>
             <div class="note" id="linkNote"></div>
             <button class="btn line" id="btnNewRoom">Neue Gruppe öffnen</button></details>
-        <details class="fold"><summary>Eigener Server</summary>
-            <label for="inRelay">Adresse des Relays</label>
-            <input type="url" id="inRelay" placeholder="wss://dein-worker.workers.dev" autocomplete="off">
-            <button class="btn line" id="btnRelay">Übernehmen und neu laden</button></details>
         <details class="fold"><summary>Daten</summary>
             <div class="note">Gespeicherte Fahrten liegen nur in diesem Browser. Jede Fahrt lässt sich auf ihrer Seite als GPX sichern.</div>
             <button class="btn line" id="btnExport">Letzte Auswertung als JSON</button>
@@ -1035,8 +1031,6 @@ I18n.add('en', {
 "Im Anstieg {n} · noch {d} · +{g} Hm · {p} %": "In climb {n} · {d} to go · +{g} m · {p} %",
 "Nächster Anstieg {n} in {d} · {l} · +{g} Hm · {p} %": "Next climb {n} in {d} · {l} · +{g} m · {p} %",
 "Anstieg {n} (+{g} Hm)": "Climb {n} (+{g} m)",
-"Skript nicht ladbar: {src}": "Script could not be loaded: {src}",
-"Relay-Adresse ungültig": "Relay address invalid",
 "Dieser Browser hat keine Geolocation-API.": "This browser has no geolocation API.",
 "GPS-Fehler": "GPS error",
 "Standortfreigabe verweigert. In den Browser-Einstellungen für diese Seite erlauben.": "Location permission denied. Allow it for this site in the browser settings.",
@@ -1098,9 +1092,6 @@ I18n.add('en', {
 // ---- App (js/app.js)
 "Fahrer {id}": "Rider {id}",
 "Wer diesen Link öffnet, ist in der Gruppe – ohne Installation, ohne Konto.": "Whoever opens this link is in the group – no installation, no account.",
-"Eigener Relay:": "Own relay:",
-"Öffentlicher MQTT-Broker. Kein Konto nötig, aber auch keine Verfügbarkeitsgarantie. Fällt einer aus, wird automatisch der nächste probiert.": "Public MQTT broker. No account needed, but no availability guarantee either. If one fails, the next one is tried automatically.",
-"Fehler": "Error",
 "Erst die laufende Ausfahrt beenden.": "Finish the current ride first.",
 "Simulation starten": "Start simulation",
 "Auswertung fehlgeschlagen: {e}": "Analysis failed: {e}",
@@ -1115,11 +1106,8 @@ I18n.add('en', {
 "Diesen Link weitergeben:": "Pass on this link:",
 "Bild wird erzeugt …": "Creating image …",
 "Teilen nicht möglich: {e}": "Sharing not possible: {e}",
-"Der Relay muss mit wss:// beginnen (verschlüsseltes WebSocket).": "The relay must start with wss:// (encrypted WebSocket).",
 "verbunden": "connected",
-"lade Netzwerkteil …": "loading network part …",
 "verbinde …": "connecting …",
-"nächster Broker …": "next broker …",
 "kein Netz – nur eigene Daten": "no network – own data only",
 "Simulation – nichts wird gesendet": "Simulation – nothing is sent",
 "gestoppt": "stopped",
@@ -1449,7 +1437,6 @@ I18n.add('en', {
 "112 anrufen": "Call 112",
 "90 %, gemütlicher als damals": "90 %, easier than back then",
 "Abendrunde": "Evening ride",
-"Adresse des Relays": "Address of the relay",
 "Alle Fahrten": "All rides",
 "Alle gespeicherten Simulationen löschen? Deine Fahrten bleiben.": "Delete all saved simulations? Your rides stay.",
 "Alte Simulationen löschen ({n})": "Delete old simulations ({n})",
@@ -1491,7 +1478,6 @@ I18n.add('en', {
 "Du warst von Anfang bis Ende vorn.": "You were in front from start to finish.",
 "Dunkel": "Dark",
 "Durch die Fahrt schieben": "Slide through the ride",
-"Eigener Server": "Own server",
 "Einstellungen": "Settings",
 "Erste Ausfahrt": "First ride",
 "Erweitert": "Advanced",
@@ -1522,7 +1508,6 @@ I18n.add('en', {
 "In der Liga teilen": "Share in the league",
 "Ja, beenden": "Yes, end it",
 "Kein Netz": "No network",
-"Kein Netz. Du siehst nur dich selbst.": "No network. You only see yourself.",
 "Kein Netz: Die Gruppe hat nichts bekommen.": "No network: the group has not received anything.",
 "Kilometer {n}": "Kilometre {n}",
 "Lass das Handy an: Ist der Bildschirm aus, bekommt der Browser keinen Standort mehr.": "Keep the phone on: with the screen off, the browser no longer gets a location.",
@@ -1612,7 +1597,6 @@ I18n.add('en', {
 "{n}. in der Gruppe": "No. {n} in the group",
 "{p} % steil": "{p} % steep",
 "Übernehmen": "Use this",
-"Übernehmen und neu laden": "Apply and reload",
 "„{name}“ geladen, {d}.": "“{name}” loaded, {d}.",
 "Verschlüsselung nicht verfügbar. Ist die Seite über https:// geladen?": "Encryption not available. Is the page loaded via https://?",
 "kein Netz, nur eigene Daten": "no network, only your own data",
@@ -1622,7 +1606,8 @@ I18n.add('en', {
 "<div class=\"note\">Danach wählst du sie am Treffpunkt unter „Strecke“ und fährst gegen ihre Zeit.</div>": "<div class=\"note\">Then choose it at the meeting point under “Route” and race its time.</div>",
 "<div class=\"note\">Je Kategorie gibt es Punkte: Mitglieder − Platz + 1.</div>": "<div class=\"note\">Points per category: members − place + 1.</div>",
 "<div class=\"note\">Noch hat niemand eine Fahrt geteilt. Öffne dafür eine Fahrt und tippe auf „In der Liga teilen“.</div>": "<div class=\"note\">Nobody has shared a ride yet. To do so, open a ride and tap “Share in the league”.</div>",
-"<b>Wer sieht dich?</b> Nur deine Gruppe, und nur vom Treffpunkt bis zum Ende der Fahrt. Positionen verlassen das Handy nur verschlüsselt (AES-GCM). Der Schlüssel steht hinter dem <code>#</code> des Gruppenlinks und geht nie an einen Server. Wer den Link hat, ist allerdings auch dabei.<br><br><b>Straßenkarte:</b> Nur wenn du sie einschaltest, lädt dein Handy Kartenbilder von openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.": "<b>Who sees you?</b> Only your group, and only from the meeting point until the end of the ride. Positions leave the phone only encrypted (AES-GCM). The key is behind the <code>#</code> of the group link and never goes to a server. Whoever has the link is in, though.<br><br><b>Street map:</b> Only if you switch it on does your phone load map images from openstreetmap.org. The provider then sees your IP address and roughly the section, nothing of the group."
+"<b>Wer sieht dich?</b> Nur deine Gruppe, und nur vom Treffpunkt bis zum Ende der Fahrt. Positionen verlassen das Handy nur verschlüsselt (AES-GCM). Der Schlüssel steht hinter dem <code>#</code> des Gruppenlinks und geht nie an einen Server. Wer den Link hat, ist allerdings auch dabei.<br><br><b>Straßenkarte:</b> Nur wenn du sie einschaltest, lädt dein Handy Kartenbilder von openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.": "<b>Who sees you?</b> Only your group, and only from the meeting point until the end of the ride. Positions leave the phone only encrypted (AES-GCM). The key is behind the <code>#</code> of the group link and never goes to a server. Whoever has the link is in, though.<br><br><b>Street map:</b> Only if you switch it on does your phone load map images from openstreetmap.org. The provider then sees your IP address and roughly the section, nothing of the group.",
+"<b>Übertragung:</b> Die verschlüsselten Positionen laufen über den eigenen Server der App bei Cloudflare in der EU. Er reicht sie sofort weiter, speichert nichts und kann sie nicht lesen.": "<b>Transfer:</b> The encrypted positions go through the app’s own server at Cloudflare in the EU. It passes them on at once, stores nothing and cannot read them."
 });
 
 /* Server messages with a variable part */
@@ -3019,16 +3004,16 @@ if (typeof module !== 'undefined') module.exports = Analytics;
  * crypto.js -- end-to-end encryption of the positions
  * ============================================================
  * Why at all: in standard operation the exchange runs over a PUBLIC
- * MQTT broker. Anyone who knows the topic can listen in. That is why
+ * relay. Anyone who knows the topic can listen in. That is why
  * no position leaves the phone in plain text.
  *
  * The key lives in the URL fragment (after the #). Browsers do NOT
- * send fragments to servers -- the broker, your web host and every log
+ * send fragments to servers -- the relay, your web host and every log
  * in between never see it. Whoever has the link is in the group;
- * whoever does not sees only noise on the broker.
+ * whoever does not sees only noise on the relay.
  *
  * Two things are derived separately from a single secret:
- *   room ID (= MQTT topic)  from HKDF info "room"
+ *   room ID (= group number)  from HKDF info "room"
  *   AES key                 from HKDF info "key"
  * Separate derivation so that the publicly visible room ID
  * reveals nothing about the key.
@@ -3121,172 +3106,69 @@ var Crypt = (function () {
 <script>
 /* ==== js/net.js ==== */
 /* ============================================================
- * net.js -- transport: public MQTT broker OR own relay
+ * net.js -- the line to the group
  * ============================================================
- * Two ways, same interface:
+ * A WebSocket to our own relay (api/live.js). What goes over it is already encrypted (crypto.js):
+ * the relay knows a random group number and passes sealed packets on, it cannot read them.
  *
- *   mqtt   Public broker over WSS. No account, no deploy.
- *          Payload is encrypted (crypto.js), the broker sees
- *          only random bytes. No availability guarantee.
+ * Fire and forget: a position is only interesting for seconds. A lost report is not sent again,
+ * the next one is already on its way, and nothing is kept for those who come later.
  *
- *   relay  Own Cloudflare Worker (worker/relay.js), plain
- *          WebSocket. More stable and under your own control.
- *          Enabled via ?relay=wss://...
- *
- * Both deliberately "fire and forget": positions are only interesting
- * for seconds. A lost report is not resent, the next one is already
- * on its way. That is why MQTT QoS 0 and no retain --
- * retain would even be harmful, because new participants would then
- * be shown stale positions as current.
+ * On the mountain the line breaks all the time. Two things matter:
+ *   noticing it    a ping every 30 s (resting: 60 s); no sign of life for 10 s after it means the line is dead
+ *   coming back    quickly at first, then ever slower. The timers sleep while the phone is in a pocket,
+ *                  so poke(), called with every position, does the same work.
  * ============================================================ */
 
 var Net = (function () {
     'use strict';
 
-    var BROKERS = [
-        'wss://broker.emqx.io:8084/mqtt',
-        'wss://broker.hivemq.com:8884/mqtt',
-        'wss://test.mosquitto.org:8081/'
-    ];
-    var MQTT_LIB = 'https://cdn.jsdelivr.net/npm/mqtt@5.16.0/dist/mqtt.min.js';
+    var WAIT = [800, 2500, 4000, 6000, 10000], LONG = 20000;             // LONG: after two minutes without success
+    var url = '', onMsg = null, onState = null, closed = true;
+    var ws = null, up = false, began = 0;                                // the line, is it open, when did we dial
+    var tries = 0, due = 0, timer = 0, pulse = 0;                        // when to dial again
+    var heard = 0, asked = 0, beatAt = 0, calmed = false;                // last sign of life, open ping, last beat
 
-    var mode = 'mqtt';
-    var client = null, ws = null;
-    var topic = null;
-    var onMsg = null, onState = null;
-    var brokerIdx = 0;
-    var relayUrl = null;
-    var closed = false;
+    function state(s) { if (onState) onState(s); }
 
-    function state(s, detail) { if (onState) onState(s, detail); }
-
-    function loadScript(src) {
-        return new Promise(function (res, rej) {
-            var s = document.createElement('script');
-            s.src = src;
-            s.onload = res;
-            s.onerror = function () { rej(new Error(T('Skript nicht ladbar: {src}', { src: src }))); };
-            document.head.appendChild(s);
-        });
-    }
-
-    /* ---------------- MQTT ---------------- */
-    var run = 0;                     // counts the starts: a late answer to an older one must not connect twice
-    async function connectMqtt() {
-        var my = ++run;
-        if (typeof window.mqtt === 'undefined') {
-            state('loading');
-            try {
-                await loadScript(MQTT_LIB);
-            } catch (e) {
-                if (closed || my !== run) return;
-                state('error', T('Kein Netz. Du siehst nur dich selbst.'));
-                setTimeout(function () { if (!closed && my === run) connectMqtt(); }, 6000);      // started in a dead spot: keep trying
-                return;
-            }
+    function dial() {
+        clearTimeout(timer); if (closed || ws) return; var c, over = false; state('connecting'); began = Date.now();
+        function gone() {
+            if (over) return; over = true; if (ws !== c) return;
+            var was = up; ws = null; up = false; if (closed) return;
+            if (was) tries = 0; var w = tries < WAIT.length ? WAIT[tries] : tries < 16 ? WAIT[WAIT.length - 1] : LONG; tries++;
+            w = Math.round(w * (0.85 + Math.random() * 0.3));             // not everybody at the same moment
+            due = Date.now() + w; state('retry'); timer = setTimeout(dial, w);
         }
-        if (my === run) openBroker();
+        try { c = ws = new WebSocket(url); } catch (e) { c = ws = null; gone(); return; }
+        c.bye = function () { gone(); try { c.close(); } catch (e) {} };  // a dead line can take minutes to say so
+        c.onopen = function () { if (ws !== c) { try { c.close(); } catch (e) {} return; } up = true; heard = beatAt = Date.now(); asked = 0; state('online'); };
+        c.onmessage = function (ev) { if (ws !== c) return; heard = Date.now(); asked = 0; if (ev.data !== 'pong' && onMsg) onMsg(String(ev.data)); };
+        c.onclose = gone; c.onerror = function () { c.bye(); };
     }
-
-    /* Everybody has to be on the same server to see each other. So the first one is home: after every break it is
-       tried first, the others only stand in while it does not answer, and from there everybody goes back home. */
-    function dial(i, up, down) {
-        var c = null, was = false, over = false;
-        function gone() { if (over) return; over = true; down(was); }
-        try { c = window.mqtt.connect(BROKERS[i], { clientId: 'gr_' + Math.random().toString(36).slice(2, 10), keepalive: calmed ? 60 : 30, reconnectPeriod: 0, connectTimeout: 8000, clean: true }); }      // own order of servers
-        catch (e) { setTimeout(gone, 0); return null; }
-        c.on('connect', function () { was = true; c.subscribe(topic, { qos: 0 }); up(c); });
-        c.on('message', function (t, payload) { if (c === client && onMsg) onMsg(payload.toString()); });
-        c.on('error', function () { try { c.end(true); } catch (e) {} }); c.on('close', gone);
-        return c;
-    }
-    function openBroker() {
-        if (closed || client) return;
-        var i = brokerIdx, my = run; state('connecting', BROKERS[i]); clearTimeout(retry);
-        var c = client = dial(i, function () { if (client !== c) return; state('online', BROKERS[i]); since = Date.now(); if (i) { looked = 0; goHome(); } }, function (was) {
-            if (client !== c) return; client = null; if (closed || my !== run) return;
-            brokerIdx = was ? 0 : (i + 1) % BROKERS.length;               // lost: home first. Not reached: the next one
-            state('retry', BROKERS[brokerIdx]); retry = setTimeout(openBroker, was ? 800 : 2500);
-        });
-        if (!c) client = null;
-    }
-    /* On a stand-in: does the first server answer again? Then move there without a gap */
-    var retry = 0, since = 0, looked = 0, home = null, homeT = 0;
-    function goHome() {
-        clearTimeout(homeT); if (closed || !brokerIdx || mode !== 'mqtt') return; homeT = setTimeout(goHome, 30000);
-        if (home || !online() || Date.now() - looked < 25000 || Date.now() - since < 1500) { if (Date.now() - since < 1500) { clearTimeout(homeT); homeT = setTimeout(goHome, 2000); } return; }
-        looked = Date.now(); var my = run, h = home = dial(0, function () {
-            if (closed || my !== run) { h.end(true); return; }
-            var old = client; home = null; brokerIdx = 0; client = h; clearTimeout(homeT); clearTimeout(retry); try { if (old) old.end(true); } catch (e) {} state('online', BROKERS[0]);
-        }, function () { if (home === h) { home = null; return; } if (client === h) { client = null; if (closed || my !== run) return; brokerIdx = 0; state('retry', BROKERS[0]); retry = setTimeout(openBroker, 800); } });
-    }
-    /* Resting: a sign of life to the server every minute is enough */
-    var calmed = false;
-    function calm(on) { if (calmed === !!on) return; calmed = !!on; try { if (client && client.setKeepalive) client.setKeepalive(calmed ? 60 : 30); } catch (e) {} }
-
-    /* ---------------- own relay ---------------- */
-    function connectRelay() {
-        if (closed) return;
-        var url = relayUrl + (relayUrl.indexOf('?') >= 0 ? '&' : '?') +
-                  'room=' + encodeURIComponent(topic);
-        state('connecting', url);
-        try {
-            ws = new WebSocket(url);
-        } catch (e) {
-            state('error', T('Relay-Adresse ungültig'));
-            return;
-        }
-        ws.onopen    = function () { state('online', url); };
-        ws.onmessage = function (ev) { if (onMsg) onMsg(String(ev.data)); };
-        ws.onclose   = function () {
-            ws = null;
-            if (closed) return;
-            state('retry', url);
-            setTimeout(function () { if (!ws) connectRelay(); }, 2500);
-        };
-        ws.onerror   = function () { try { ws.close(); } catch (e) {} };
+    /* Is the line alive? Also dials when it is time to. */
+    function beat() {
+        if (closed) return; var t = Date.now(), slept = t - beatAt > 15000; beatAt = t;
+        if (!ws) { if (t >= due) dial(); return; }
+        if (!up) { if (t - began > 8000) ws.bye(); return; }
+        if (asked && slept) asked = 0;                                   // the phone was asleep, the answer may be waiting: ask again
+        if (asked) { if (t - asked > 10000) ws.bye(); return; }
+        if (t - heard >= (calmed ? 60000 : 30000)) { asked = t; try { ws.send('ping'); } catch (e) {} }
     }
 
     /* ---------------- interface ---------------- */
-    function start(opts) {
-        closed = false; brokerIdx = 0; calmed = false;
-        topic  = opts.topic;
-        onMsg  = opts.onMessage;
-        onState= opts.onState;
-        relayUrl = opts.relayUrl || null;
-        mode = relayUrl ? 'relay' : 'mqtt';
-        if (mode === 'relay') connectRelay(); else connectMqtt();
+    function start(o) {
+        stop(); closed = false; calmed = false; tries = 0; due = 0; asked = 0; beatAt = Date.now(); onMsg = o.onMessage; onState = o.onState;
+        url = o.server.replace(/^http/, 'ws').replace(/\/$/, '') + '/api/live?g=' + encodeURIComponent(o.group);
+        dial(); pulse = setInterval(beat, 5000);
     }
+    function stop() { closed = true; clearTimeout(timer); clearInterval(pulse); var c = ws; ws = null; up = false; if (c) try { c.close(1000); } catch (e) {} }
+    function publish(s) { if (online()) try { ws.send(s); } catch (e) { /* the next report comes right away */ } }
+    function online() { return !!(ws && up && ws.readyState === 1); }
+    function calm(on) { calmed = !!on; }
+    if (window.addEventListener) window.addEventListener('online', function () { due = 0; if (!closed && !ws) dial(); else beat(); });
 
-    function publish(payloadStr) {
-        try {
-            if (mode === 'relay') {
-                if (ws && ws.readyState === 1) ws.send(payloadStr);
-            } else if (client && client.connected) {
-                client.publish(topic, payloadStr, { qos: 0, retain: false });
-            }
-        } catch (e) { /* silent: the next report comes right away */ }
-    }
-
-    function stop() {
-        closed = true; run++; clearTimeout(retry); clearTimeout(homeT);
-        try { if (home) home.end(true); } catch (e) {} home = null;
-        try { if (client) client.end(true); } catch (e) {}
-        try { if (ws) ws.close(); } catch (e) {}
-        client = null; ws = null;
-    }
-
-    /* Timers sleep while the phone is in a pocket, positions do not: use them to get back into the net */
-    var poked = 0;
-    function poke() { if (!closed && online() && brokerIdx) goHome(); if (closed || online() || Date.now() - poked < 12000) return; poked = Date.now(); if (mode === 'relay') { if (!ws) connectRelay(); } else if (!client) { if (window.mqtt) openBroker(); else connectMqtt(); } }
-
-    function online() {
-        return mode === 'relay' ? !!(ws && ws.readyState === 1)
-                                : !!(client && client.connected);
-    }
-
-    return { start: start, poke: poke, calm: calm, publish: publish, stop: stop, online: online,
-             mode: function () { return mode; } };
+    return { start: start, stop: stop, publish: publish, online: online, calm: calm, poke: beat };
 })();
 
 </script>
@@ -8350,21 +8232,20 @@ var LigaUI = (function () {
 (function () {
     'use strict';
 
-    var SEND_MS   = 2000;     // Send interval: nobody needs it more often, and the
-                              // public broker should not suffer
+    var SEND_MS   = 2000;     // Send interval: nobody needs it more often, and 20
+                              // reports count as one of the free requests a day (api/live.js)
     var RENDER_MS = 200;
 
     var route = new Route();
     var an    = new Analytics(route);
 
     var me = { id: null, name: null };
-    var secret = null, key = null, topic = null;
+    var secret = null, key = null, roomNo = null;
     var running = false;
     var lastSend = 0;
     var myFix = null;         // last own position
     var myTrack = [];         // own track of this ride
     var coffeeStamps = [];    // times of own coffee messages in this ride (league category)
-    var relayUrl = null;
     var liveMap = null;       // map (MapCtl), built on load
     var lastMap = null;       // last state for the drawing loop
 
@@ -8411,17 +8292,13 @@ var LigaUI = (function () {
             history.replaceState(null, '', location.pathname + location.search +
                                  '#' + frag.toString());
         }
-        var q = new URLSearchParams(location.search);
-        relayUrl = q.get('relay') || store('relay') || null;
-        if (relayUrl) $('inRelay').value = relayUrl;
-
         if (frag.has('n')) {                     // the inviter's name has done its job; it must not end up in your own link
             frag.delete('n');
             history.replaceState(null, '', location.pathname + location.search + '#' + frag.toString());
         }
 
         var room = await Crypt.roomId(secret);
-        topic = 'groupride/v1/' + room;
+        roomNo = room;
         key   = await Crypt.aesKey(secret);
         renderLinkNote();
         renderNetNote();
@@ -8473,12 +8350,9 @@ var LigaUI = (function () {
         LigaUI.profileChanged();
     }
 
-    /* The relay MUST be in the shared link: whoever ends up on the public
-       broker while others use their own relay sees
-       nobody -- the two ways are separate worlds. */
     function shareLink() {
         var q = new URLSearchParams(location.search);
-        if (relayUrl) q.set('relay', relayUrl); else q.delete('relay');
+        q.delete('relay');                 // from old links, no longer needed
         q.delete('sim');
         q.delete('lang');                  // the language is each person's own choice, not part of the link
         var qs = q.toString();
@@ -8494,10 +8368,7 @@ var LigaUI = (function () {
     }
 
     function renderNetNote() {
-        var m = Net.mode();
-        $('netNote').innerHTML = m === 'relay'
-            ? T('Eigener Relay:') + ' <code>' + UI.escapeHtml(relayUrl) + '</code>'
-            : T('Öffentlicher MQTT-Broker. Kein Konto nötig, aber auch keine Verfügbarkeitsgarantie. Fällt einer aus, wird automatisch der nächste probiert.');
+        $('netNote').innerHTML = T('<b>Übertragung:</b> Die verschlüsselten Positionen laufen über den eigenen Server der App bei Cloudflare in der EU. Er reicht sie sofort weiter, speichert nichts und kann sie nicht lesen.');
         $('privacyNote').innerHTML = T('<b>Wer sieht dich?</b> Nur deine Gruppe, und nur vom Treffpunkt bis zum Ende der Fahrt. Positionen verlassen das Handy nur verschlüsselt (AES-GCM). Der Schlüssel steht hinter dem <code>#</code> des Gruppenlinks und geht nie an einen Server. Wer den Link hat, ist allerdings auch dabei.<br><br><b>Straßenkarte:</b> Nur wenn du sie einschaltest, lädt dein Handy Kartenbilder von openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.');
     }
 
@@ -8513,16 +8384,10 @@ var LigaUI = (function () {
         if (netOn || !key) return;
         netOn = true;
         Net.start({
-            topic: topic,
-            relayUrl: relayUrl,
+            group: roomNo,
+            server: location.origin,
             onMessage: onWire,
-            onState: function (s, detail) {
-                if (s === 'online')      { netStatus('online', 'verbunden'); }
-                else if (s === 'loading')  netStatus('wait', 'lade Netzwerkteil …');
-                else if (s === 'connecting')netStatus('wait', 'verbinde …');
-                else if (s === 'retry')    netStatus('wait', 'nächster Broker …');
-                else if (s === 'error')  { lastNet = null; UI.renderNet('err', detail || T('Fehler')); }
-            }
+            onState: function (s) { if (s === 'online') netStatus('online', 'verbunden'); else netStatus('wait', 'verbinde …'); }
         });
     }
 
@@ -8561,6 +8426,7 @@ var LigaUI = (function () {
 
     function sendMine() {
         if (!running || !myFix || !key) return;
+        Net.poke();                        // timers sleep in a pocket, positions do not: look after the line here too
         var c = myFix.coords;
         var h = Sensors.heading();
         var pkt = {
@@ -8657,7 +8523,7 @@ var LigaUI = (function () {
     /* ---------------- Invite ---------------- */
     function qrInto(id) {
         try { $(id).innerHTML = QR.svg(shareLink()); }
-        catch (e) { $(id).innerHTML = '<div class="empty">' + T('Der Link ist zu lang für einen QR-Code.') + '</div>'; }      // relay address with a huge path
+        catch (e) { $(id).innerHTML = '<div class="empty">' + T('Der Link ist zu lang für einen QR-Code.') + '</div>'; }
     }
     async function shareInvite(btn) {
         var url = shareLink();
@@ -9223,12 +9089,6 @@ var LigaUI = (function () {
             if (!confirm(T('Alle gespeicherten Simulationen löschen? Deine Fahrten bleiben.'))) return;
             oldSims().forEach(function (r) { Rides.remove(r.id); Segments.forgetRide(r.id, 'sim'); });
             syncOldSims();
-        });
-        $('btnRelay').addEventListener('click', function () {
-            var v = ($('inRelay').value || '').trim();
-            if (v && !/^wss:\/\//.test(v)) { alert(T('Der Relay muss mit wss:// beginnen (verschlüsseltes WebSocket).')); return; }
-            if (v) store('relay', v); else { try { localStorage.removeItem('relay'); } catch (e) {} }
-            location.reload();
         });
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('qrOverlay').hidden = true; $('msgPanel').hidden = true; } });
         window.addEventListener('resize', redraw);

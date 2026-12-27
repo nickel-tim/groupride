@@ -75,8 +75,6 @@ I18n.add('en', {
 "Im Anstieg {n} · noch {d} · +{g} Hm · {p} %": "In climb {n} · {d} to go · +{g} m · {p} %",
 "Nächster Anstieg {n} in {d} · {l} · +{g} Hm · {p} %": "Next climb {n} in {d} · {l} · +{g} m · {p} %",
 "Anstieg {n} (+{g} Hm)": "Climb {n} (+{g} m)",
-"Skript nicht ladbar: {src}": "Script could not be loaded: {src}",
-"Relay-Adresse ungültig": "Relay address invalid",
 "Dieser Browser hat keine Geolocation-API.": "This browser has no geolocation API.",
 "GPS-Fehler": "GPS error",
 "Standortfreigabe verweigert. In den Browser-Einstellungen für diese Seite erlauben.": "Location permission denied. Allow it for this site in the browser settings.",
@@ -138,9 +136,6 @@ I18n.add('en', {
 // ---- App (js/app.js)
 "Fahrer {id}": "Rider {id}",
 "Wer diesen Link öffnet, ist in der Gruppe – ohne Installation, ohne Konto.": "Whoever opens this link is in the group – no installation, no account.",
-"Eigener Relay:": "Own relay:",
-"Öffentlicher MQTT-Broker. Kein Konto nötig, aber auch keine Verfügbarkeitsgarantie. Fällt einer aus, wird automatisch der nächste probiert.": "Public MQTT broker. No account needed, but no availability guarantee either. If one fails, the next one is tried automatically.",
-"Fehler": "Error",
 "Erst die laufende Ausfahrt beenden.": "Finish the current ride first.",
 "Simulation starten": "Start simulation",
 "Auswertung fehlgeschlagen: {e}": "Analysis failed: {e}",
@@ -155,11 +150,8 @@ I18n.add('en', {
 "Diesen Link weitergeben:": "Pass on this link:",
 "Bild wird erzeugt …": "Creating image …",
 "Teilen nicht möglich: {e}": "Sharing not possible: {e}",
-"Der Relay muss mit wss:// beginnen (verschlüsseltes WebSocket).": "The relay must start with wss:// (encrypted WebSocket).",
 "verbunden": "connected",
-"lade Netzwerkteil …": "loading network part …",
 "verbinde …": "connecting …",
-"nächster Broker …": "next broker …",
 "kein Netz – nur eigene Daten": "no network – own data only",
 "Simulation – nichts wird gesendet": "Simulation – nothing is sent",
 "gestoppt": "stopped",
@@ -489,7 +481,6 @@ I18n.add('en', {
 "112 anrufen": "Call 112",
 "90 %, gemütlicher als damals": "90 %, easier than back then",
 "Abendrunde": "Evening ride",
-"Adresse des Relays": "Address of the relay",
 "Alle Fahrten": "All rides",
 "Alle gespeicherten Simulationen löschen? Deine Fahrten bleiben.": "Delete all saved simulations? Your rides stay.",
 "Alte Simulationen löschen ({n})": "Delete old simulations ({n})",
@@ -531,7 +522,6 @@ I18n.add('en', {
 "Du warst von Anfang bis Ende vorn.": "You were in front from start to finish.",
 "Dunkel": "Dark",
 "Durch die Fahrt schieben": "Slide through the ride",
-"Eigener Server": "Own server",
 "Einstellungen": "Settings",
 "Erste Ausfahrt": "First ride",
 "Erweitert": "Advanced",
@@ -562,7 +552,6 @@ I18n.add('en', {
 "In der Liga teilen": "Share in the league",
 "Ja, beenden": "Yes, end it",
 "Kein Netz": "No network",
-"Kein Netz. Du siehst nur dich selbst.": "No network. You only see yourself.",
 "Kein Netz: Die Gruppe hat nichts bekommen.": "No network: the group has not received anything.",
 "Kilometer {n}": "Kilometre {n}",
 "Lass das Handy an: Ist der Bildschirm aus, bekommt der Browser keinen Standort mehr.": "Keep the phone on: with the screen off, the browser no longer gets a location.",
@@ -652,7 +641,6 @@ I18n.add('en', {
 "{n}. in der Gruppe": "No. {n} in the group",
 "{p} % steil": "{p} % steep",
 "Übernehmen": "Use this",
-"Übernehmen und neu laden": "Apply and reload",
 "„{name}“ geladen, {d}.": "“{name}” loaded, {d}.",
 "Verschlüsselung nicht verfügbar. Ist die Seite über https:// geladen?": "Encryption not available. Is the page loaded via https://?",
 "kein Netz, nur eigene Daten": "no network, only your own data",
@@ -662,7 +650,8 @@ I18n.add('en', {
 "<div class=\"note\">Danach wählst du sie am Treffpunkt unter „Strecke“ und fährst gegen ihre Zeit.</div>": "<div class=\"note\">Then choose it at the meeting point under “Route” and race its time.</div>",
 "<div class=\"note\">Je Kategorie gibt es Punkte: Mitglieder − Platz + 1.</div>": "<div class=\"note\">Points per category: members − place + 1.</div>",
 "<div class=\"note\">Noch hat niemand eine Fahrt geteilt. Öffne dafür eine Fahrt und tippe auf „In der Liga teilen“.</div>": "<div class=\"note\">Nobody has shared a ride yet. To do so, open a ride and tap “Share in the league”.</div>",
-"<b>Wer sieht dich?</b> Nur deine Gruppe, und nur vom Treffpunkt bis zum Ende der Fahrt. Positionen verlassen das Handy nur verschlüsselt (AES-GCM). Der Schlüssel steht hinter dem <code>#</code> des Gruppenlinks und geht nie an einen Server. Wer den Link hat, ist allerdings auch dabei.<br><br><b>Straßenkarte:</b> Nur wenn du sie einschaltest, lädt dein Handy Kartenbilder von openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.": "<b>Who sees you?</b> Only your group, and only from the meeting point until the end of the ride. Positions leave the phone only encrypted (AES-GCM). The key is behind the <code>#</code> of the group link and never goes to a server. Whoever has the link is in, though.<br><br><b>Street map:</b> Only if you switch it on does your phone load map images from openstreetmap.org. The provider then sees your IP address and roughly the section, nothing of the group."
+"<b>Wer sieht dich?</b> Nur deine Gruppe, und nur vom Treffpunkt bis zum Ende der Fahrt. Positionen verlassen das Handy nur verschlüsselt (AES-GCM). Der Schlüssel steht hinter dem <code>#</code> des Gruppenlinks und geht nie an einen Server. Wer den Link hat, ist allerdings auch dabei.<br><br><b>Straßenkarte:</b> Nur wenn du sie einschaltest, lädt dein Handy Kartenbilder von openstreetmap.org. Der Anbieter sieht dann IP-Adresse und ungefähren Ausschnitt, nichts von der Gruppe.": "<b>Who sees you?</b> Only your group, and only from the meeting point until the end of the ride. Positions leave the phone only encrypted (AES-GCM). The key is behind the <code>#</code> of the group link and never goes to a server. Whoever has the link is in, though.<br><br><b>Street map:</b> Only if you switch it on does your phone load map images from openstreetmap.org. The provider then sees your IP address and roughly the section, nothing of the group.",
+"<b>Übertragung:</b> Die verschlüsselten Positionen laufen über den eigenen Server der App bei Cloudflare in der EU. Er reicht sie sofort weiter, speichert nichts und kann sie nicht lesen.": "<b>Transfer:</b> The encrypted positions go through the app’s own server at Cloudflare in the EU. It passes them on at once, stores nothing and cannot read them."
 });
 
 /* Server messages with a variable part */

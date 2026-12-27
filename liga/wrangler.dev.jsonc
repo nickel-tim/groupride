@@ -11,5 +11,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "groupride", "database_id": "local-dev", "migrations_dir": "migrations" }
   ],
-  "vars": { "DEV_MAIL": "1", "AUTH_SECRET": "dev-secret-nur-lokal-0123456789" }
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "Live" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Live"] }],
+  "vars": { "DEV_MAIL": "1", "LOCAL": "1", "AUTH_SECRET": "dev-secret-nur-lokal-0123456789" }
 }

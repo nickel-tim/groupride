@@ -2,16 +2,16 @@
  * crypto.js -- end-to-end encryption of the positions
  * ============================================================
  * Why at all: in standard operation the exchange runs over a PUBLIC
- * MQTT broker. Anyone who knows the topic can listen in. That is why
+ * relay. Anyone who knows the topic can listen in. That is why
  * no position leaves the phone in plain text.
  *
  * The key lives in the URL fragment (after the #). Browsers do NOT
- * send fragments to servers -- the broker, your web host and every log
+ * send fragments to servers -- the relay, your web host and every log
  * in between never see it. Whoever has the link is in the group;
- * whoever does not sees only noise on the broker.
+ * whoever does not sees only noise on the relay.
  *
  * Two things are derived separately from a single secret:
- *   room ID (= MQTT topic)  from HKDF info "room"
+ *   room ID (= group number)  from HKDF info "room"
  *   AES key                 from HKDF info "key"
  * Separate derivation so that the publicly visible room ID
  * reveals nothing about the key.

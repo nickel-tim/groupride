@@ -1,4 +1,5 @@
-/* index.js -- league API (Cloudflare Worker)
+/* index.js -- the server part (Cloudflare Worker): the line between the phones of a group (live.js)
+ * and the league API
  *
  * Only /api/* ends up here (wrangler.jsonc: assets.run_worker_first). Everything else is served by
  * Cloudflare directly as a static file.
@@ -7,6 +8,8 @@ import { HttpError, json, bad, q1 } from './util.js';
 import { authenticate, readSigned, startLogin, verifyLogin, myAccount, updateAccount, removeDevice, deleteAccount } from './auth.js';
 import * as R from './rides.js';
 import * as L from './leagues.js';
+import { live } from './live.js';
+export { Live } from './live.js';
 
 const MAX_BODY = 512 * 1024;
 
@@ -87,6 +90,7 @@ export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+        if (url.pathname === '/api/live') return live(request, env, []);
         try {
             return json(await handle(request, env));
         } catch (e) {
