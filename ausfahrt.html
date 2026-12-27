@@ -3188,42 +3188,41 @@ var Net = (function () {
         if (my === run) openBroker();
     }
 
+    /* Everybody has to be on the same server to see each other. So the first one is home: after every break it is
+       tried first, the others only stand in while it does not answer, and from there everybody goes back home. */
+    function dial(i, up, down) {
+        var c = null, was = false, over = false;
+        function gone() { if (over) return; over = true; down(was); }
+        try { c = window.mqtt.connect(BROKERS[i], { clientId: 'gr_' + Math.random().toString(36).slice(2, 10), keepalive: calmed ? 60 : 30, reconnectPeriod: 0, connectTimeout: 8000, clean: true }); }      // own order of servers
+        catch (e) { setTimeout(gone, 0); return null; }
+        c.on('connect', function () { was = true; c.subscribe(topic, { qos: 0 }); up(c); });
+        c.on('message', function (t, payload) { if (c === client && onMsg) onMsg(payload.toString()); });
+        c.on('error', function () { try { c.end(true); } catch (e) {} }); c.on('close', gone);
+        return c;
+    }
     function openBroker() {
-        if (closed) return;
-        var url = BROKERS[brokerIdx % BROKERS.length];
-        state('connecting', url);
-
-        try {
-            client = window.mqtt.connect(url, {
-                clientId: 'gr_' + Math.random().toString(36).slice(2, 10),
-                keepalive: 30,
-                reconnectPeriod: 0,          // own broker rotation
-                connectTimeout: 8000,
-                clean: true
-            });
-        } catch (e) {
-            nextBroker();
-            return;
-        }
-
-        client.on('connect', function () {
-            state('online', url);
-            client.subscribe(topic, { qos: 0 });
+        if (closed || client) return;
+        var i = brokerIdx, my = run; state('connecting', BROKERS[i]); clearTimeout(retry);
+        var c = client = dial(i, function () { if (client !== c) return; state('online', BROKERS[i]); since = Date.now(); if (i) { looked = 0; goHome(); } }, function (was) {
+            if (client !== c) return; client = null; if (closed || my !== run) return;
+            brokerIdx = was ? 0 : (i + 1) % BROKERS.length;               // lost: home first. Not reached: the next one
+            state('retry', BROKERS[brokerIdx]); retry = setTimeout(openBroker, was ? 800 : 2500);
         });
-        client.on('message', function (t, payload) {
-            if (onMsg) onMsg(payload.toString());
-        });
-        client.on('error', function () { try { client.end(true); } catch (e) {} });
-        client.on('close', function () { nextBroker(); });
+        if (!c) client = null;
     }
-
-    function nextBroker() {
-        if (closed) return;
-        client = null;
-        brokerIdx++;
-        state('retry', BROKERS[brokerIdx % BROKERS.length]);
-        setTimeout(openBroker, 2500);
+    /* On a stand-in: does the first server answer again? Then move there without a gap */
+    var retry = 0, since = 0, looked = 0, home = null, homeT = 0;
+    function goHome() {
+        clearTimeout(homeT); if (closed || !brokerIdx || mode !== 'mqtt') return; homeT = setTimeout(goHome, 30000);
+        if (home || !online() || Date.now() - looked < 25000 || Date.now() - since < 1500) { if (Date.now() - since < 1500) { clearTimeout(homeT); homeT = setTimeout(goHome, 2000); } return; }
+        looked = Date.now(); var my = run, h = home = dial(0, function () {
+            if (closed || my !== run) { h.end(true); return; }
+            var old = client; home = null; brokerIdx = 0; client = h; clearTimeout(homeT); clearTimeout(retry); try { if (old) old.end(true); } catch (e) {} state('online', BROKERS[0]);
+        }, function () { if (home === h) { home = null; return; } if (client === h) { client = null; if (closed || my !== run) return; brokerIdx = 0; state('retry', BROKERS[0]); retry = setTimeout(openBroker, 800); } });
     }
+    /* Resting: a sign of life to the server every minute is enough */
+    var calmed = false;
+    function calm(on) { if (calmed === !!on) return; calmed = !!on; try { if (client && client.setKeepalive) client.setKeepalive(calmed ? 60 : 30); } catch (e) {} }
 
     /* ---------------- own relay ---------------- */
     function connectRelay() {
@@ -3243,14 +3242,14 @@ var Net = (function () {
             ws = null;
             if (closed) return;
             state('retry', url);
-            setTimeout(connectRelay, 2500);
+            setTimeout(function () { if (!ws) connectRelay(); }, 2500);
         };
         ws.onerror   = function () { try { ws.close(); } catch (e) {} };
     }
 
     /* ---------------- interface ---------------- */
     function start(opts) {
-        closed = false;
+        closed = false; brokerIdx = 0; calmed = false;
         topic  = opts.topic;
         onMsg  = opts.onMessage;
         onState= opts.onState;
@@ -3270,18 +3269,23 @@ var Net = (function () {
     }
 
     function stop() {
-        closed = true;
+        closed = true; run++; clearTimeout(retry); clearTimeout(homeT);
+        try { if (home) home.end(true); } catch (e) {} home = null;
         try { if (client) client.end(true); } catch (e) {}
         try { if (ws) ws.close(); } catch (e) {}
         client = null; ws = null;
     }
+
+    /* Timers sleep while the phone is in a pocket, positions do not: use them to get back into the net */
+    var poked = 0;
+    function poke() { if (!closed && online() && brokerIdx) goHome(); if (closed || online() || Date.now() - poked < 12000) return; poked = Date.now(); if (mode === 'relay') { if (!ws) connectRelay(); } else if (!client) { if (window.mqtt) openBroker(); else connectMqtt(); } }
 
     function online() {
         return mode === 'relay' ? !!(ws && ws.readyState === 1)
                                 : !!(client && client.connected);
     }
 
-    return { start: start, publish: publish, stop: stop, online: online,
+    return { start: start, poke: poke, calm: calm, publish: publish, stop: stop, online: online,
              mode: function () { return mode; } };
 })();
 
